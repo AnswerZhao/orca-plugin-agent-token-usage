@@ -1,5 +1,5 @@
 import { assert, mountWorker, test } from 'orca/testing'
-import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
+import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey, pulseNotesFromWarnings } from './usage.ts'
 import { fixturePulse, missingPulse } from './fixture.ts'
 import { pulseDates } from './worker.ts'
 import * as main from './worker'
@@ -231,6 +231,7 @@ test('pulse fixtures cover all four agents and preserve honest missing state', (
   assert.equal(pulse.dates.length, 60)
   assert.deepEqual(pulse.agents.map((agent) => agent.id), ['codex', 'claude', 'antigravity', 'devin-cli'])
   assert.ok(pulse.daily.antigravity.some((vector) => vector[0] > 0))
+  assert.deepEqual(pulse.agents.find((agent) => agent.id === 'codex')?.notes, ['35 个会话没有用量记录，未计入'])
   const missing = missingPulse()
   const antigravity = missing.agents.find((agent) => agent.id === 'antigravity')
   assert.equal(antigravity?.status, 'missing')
@@ -242,4 +243,16 @@ test('pulse date helper returns sixty consecutive local dates ending today', () 
   assert.equal(dates.length, 60)
   assert.equal(dates[0], '2026-10-21')
   assert.equal(dates.at(-1), '2026-12-19')
+})
+
+
+test('maps source-completeness warnings to agent notes without tool wording', () => {
+  const notes = pulseNotesFromWarnings([
+    'Warning: 35 of 838 inspected rollout files contain Codex activity but no supported usage records for the selected clients. Recorded token totals omit these files.',
+    'tokscale: something otherwise incomplete'
+  ])
+  assert.deepEqual(notes.byAgent.codex, ['35 个会话没有用量记录，未计入'])
+  assert.deepEqual(notes.general, ['有 1 条来源完整性提示，部分记录可能未计入'])
+  assert.ok(!notes.byAgent.codex[0].includes('tokscale'))
+  assert.ok(!notes.general[0].includes('tokscale'))
 })

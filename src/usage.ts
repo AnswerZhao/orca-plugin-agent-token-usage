@@ -102,6 +102,7 @@ export type PulseAgent = {
   source: SourceStatus
   status: 'ok' | 'empty' | 'missing'
   statusText: string
+  notes: string[]
 }
 
 export type PulseData = {
@@ -117,6 +118,7 @@ export type PulseData = {
   hourly: Record<AgentId, PulseVector[]>
   warnings: string[]
   diagnostics: string[]
+  generalNotes: string[]
   timings: {
     graphMs?: number
     hourlyMs?: number
@@ -353,7 +355,7 @@ export function buildSnapshot(options: {
     const statusText = !source.exists
       ? `未找到本地数据：${source.detail}`
       : counts.total === 0
-        ? '本地数据源存在，但此时间范围没有 tokscale 已记录的 token。'
+        ? '本地数据源存在，但此时间范围没有记录。'
         : source.detail
     return {
       id: agent.id,
@@ -413,6 +415,33 @@ function parseHourIndex(value: unknown): number | null {
   if (!match) return null
   const hour = Number(match[1])
   return hour >= 0 && hour < 24 ? hour : null
+}
+
+
+export function pulseNotesFromWarnings(warnings: string[]): {
+  byAgent: Record<AgentId, string[]>
+  general: string[]
+} {
+  const byAgent: Record<AgentId, string[]> = { codex: [], claude: [], antigravity: [], 'devin-cli': [] }
+  let unmapped = 0
+  for (const warning of warnings) {
+    const codexRollouts = warning.match(/(\d+)\s+of\s+\d+\s+inspected\s+rollout\s+files\s+contain\s+Codex\s+activity/i)
+    if (codexRollouts) {
+      byAgent.codex.push(`${Number(codexRollouts[1]).toLocaleString('zh-CN')} 个会话没有用量记录，未计入`)
+      continue
+    }
+    if (/codex/i.test(warning)) byAgent.codex.push('部分会话可能没有完整计入')
+    else if (/claude/i.test(warning)) byAgent.claude.push('部分会话可能没有完整计入')
+    else if (/antigravity/i.test(warning)) byAgent.antigravity.push('部分会话可能没有完整计入')
+    else if (/devin/i.test(warning)) byAgent['devin-cli'].push('部分会话可能没有完整计入')
+    else unmapped += 1
+  }
+  return {
+    byAgent,
+    general: unmapped
+      ? [`有 ${unmapped} 条来源完整性提示，部分记录可能未计入`]
+      : []
+  }
 }
 
 export function buildPulseData(options: {
@@ -475,6 +504,8 @@ export function buildPulseData(options: {
     }
   }
 
+  const notes = pulseNotesFromWarnings(options.warnings)
+
   const agents = AGENTS.map((agent) => {
     const source = options.sources[agent.id]
     const total = daily[agent.id].reduce((sum, vector) => sum + pulseVectorTotal(vector), 0)
@@ -482,7 +513,7 @@ export function buildPulseData(options: {
     const statusText = !source.exists
       ? `未找到本地数据：${source.detail}`
       : total === 0
-        ? '本地数据源存在，但近 60 天没有 tokscale 已记录的 token。'
+        ? '本地数据源存在，但近 60 天没有记录。'
         : source.detail
     return {
       id: agent.id,
@@ -490,7 +521,8 @@ export function buildPulseData(options: {
       clients: AGENT_CLIENTS[agent.id],
       source,
       status,
-      statusText
+      statusText,
+      notes: notes.byAgent[agent.id]
     } satisfies PulseAgent
   })
 
@@ -507,6 +539,7 @@ export function buildPulseData(options: {
     hourly,
     warnings: options.warnings,
     diagnostics: options.diagnostics,
+    generalNotes: notes.general,
     timings: options.timings
   }
 }

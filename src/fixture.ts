@@ -24,12 +24,12 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
     codex: {
       exists: true,
       paths: ['/home/me/.codex/sessions'],
-      detail: 'tokscale client: codex；读取本地 sessions。'
+      detail: '读取本地 sessions。'
     },
     claude: {
       exists: true,
       paths: ['/home/me/.claude/projects'],
-      detail: 'tokscale client: claude；读取本地 projects。'
+      detail: '读取本地 projects。'
     },
     antigravity: {
       exists: true,
@@ -37,12 +37,12 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
         '/home/me/.gemini/antigravity/conversations',
         '/home/me/.gemini/antigravity-cli/conversations'
       ],
-      detail: 'tokscale clients: antigravity-extension + antigravity-cli；直接读取 IDE 与 CLI .db；同一报告内按 responseId 去重。'
+      detail: '直接读取 IDE 与 CLI .db；同一报告内按 responseId 去重。'
     },
     'devin-cli': {
       exists: true,
       paths: ['/home/me/.local/share/devin/cli/sessions.db'],
-      detail: 'tokscale client: devin-cli；读取本地 sessions.db。'
+      detail: '读取本地 sessions.db。'
     }
   }
   for (const id of Object.keys(overrides) as AgentId[]) {
@@ -111,7 +111,7 @@ export function fixturePulse(): PulseData {
     sources: sources(),
     tokscaleVersion: '4.25.0',
     tokscalePath: '/opt/homebrew/bin/tokscale',
-    warnings: [],
+    warnings: ['Warning: 35 of 838 inspected rollout files contain Codex activity but no supported usage records for the selected clients (for example, sessions interrupted before a usage event was recorded). Recorded token totals omit these files.'],
     diagnostics: [],
     generatedAt: new Date().toISOString(),
     timings: { graphMs: 10, hourlyMs: 8, totalMs: 22 }
@@ -129,10 +129,10 @@ export function missingPulse(): PulseData {
           source: {
             exists: false,
             paths: agent.source.paths,
-            detail: 'tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
+            detail: 'IDE .db 缺失，CLI .db 缺失。'
           },
           status: 'missing',
-          statusText: '未找到本地数据：tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
+          statusText: '未找到本地数据：IDE .db 缺失，CLI .db 缺失。'
         }
       : agent
   )

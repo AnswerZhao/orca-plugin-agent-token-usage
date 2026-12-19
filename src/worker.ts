@@ -209,22 +209,22 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
     codex: {
       exists: existsSync(codexSessions) || existsSync(codexArchived),
       paths: pathList([codexSessions, codexArchived]),
-      detail: 'tokscale client: codex；读取本地 sessions / archived_sessions。'
+      detail: '读取本地 sessions / archived_sessions。'
     },
     claude: {
       exists: existsSync(claudeProjects),
       paths: pathList([claudeProjects, claudeTranscripts]),
-      detail: 'tokscale client: claude；读取本地 projects / transcripts。'
+      detail: '读取本地 projects / transcripts。'
     },
     antigravity: {
       exists: antigravityDbCount + antigravityCliDbCount + t3DbCount > 0,
       paths: pathList([antigravityDir, antigravityCliDir, ...t3ConversationDirs]),
-      detail: `tokscale clients: antigravity-extension + antigravity-cli；本地数据源：${antigravitySourceParts.join('、')}；同一报告内按 responseId 去重，未使用 RPC sync。`
+      detail: `本地数据源：${antigravitySourceParts.join('、')}；同一报告内按 responseId 去重，未使用 RPC sync。`
     },
     'devin-cli': {
       exists: existsSync(devinDb) || existsSync(devinSessions),
       paths: pathList([devinDb, devinSessions]),
-      detail: 'tokscale client: devin-cli；读取本地 sessions.db / sessions 日志。'
+      detail: '读取本地 sessions.db / sessions 日志。'
     }
   }
 }

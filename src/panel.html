@@ -113,7 +113,7 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
   <button class="toggle" id="cache" aria-pressed="false"><span class="sw"></span>含缓存读取</button>
 </div>
 
-<div class="state" id="state">正在读取本机 tokscale 数据…</div>
+<div class="state" id="state">正在读取…</div>
 <div id="app" hidden>
 <div class="hero fade" id="hero"></div>
 <div class="kpis fade" id="kpis"></div>
@@ -268,10 +268,11 @@ function renderShare(cur) {
       : z
         ? total(a.s) > 0
           ? "此范围只有缓存读取；打开“含缓存读取”后计入。"
-          : "此时间范围没有 tokscale 已记录的 token。"
+          : "此时间范围没有记录。"
         : "";
+    const lines = [...(reason ? [reason] : []), ...(a.notes || [])];
     return `<li class="${z ? "zero" : ""}" data-id="${a.id}">
-      <span class="name"><i class="dot" style="background:${color(a.id)}"></i>${esc(a.name)}${reason ? `<span class="why">${esc(reason)}</span>` : ""}</span>
+      <span class="name"><i class="dot" style="background:${color(a.id)}"></i>${esc(a.name)}${lines.map(line => `<span class="why">${esc(line)}</span>`).join("")}</span>
       <span class="val num">${z ? "—" : f(a.v)}</span>
       <span class="pct num">${z ? "" : pct(a.v / sum, a.v / sum < .01 ? 1 : 0)}</span>
       <span class="hitcell">${z ? "" : `<span>命中 <span class="num">${pct(h)}</span></span><span class="meter"><div style="width:${h * 100}%"></div></span>`}</span></li>`;
@@ -343,13 +344,9 @@ function setData(data) {
   $("#state").hidden = true;
   const gen = new Date(D.generatedAt);
   $("#stamp").textContent = `更新于 ${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
-  const notes = [];
-  const missing = AG.filter(a => a.status === "missing");
-  if (missing.length) notes.push(`${missing.length} 个 agent 缺少本地数据`);
-  if (D.warnings?.length) notes.push(`tokscale 警告 ${D.warnings.length} 条`);
-  if (D.diagnostics?.length) notes.push(`来源诊断 ${D.diagnostics.length} 条`);
-  $("#foot").textContent = `数据来自本机 tokscale ${D.tokscaleVersion}，仅统计 token，不含费用。${notes.length ? ` ${notes.join("；")}` : ""}`;
-  $("#foot").title = [...(D.warnings || []), ...(D.diagnostics || [])].join("\n");
+  const generalNotes = D.generalNotes || [];
+  $("#foot").textContent = `仅统计 token，不含费用。${generalNotes.length ? ` ${generalNotes.join("；")}` : ""}`;
+  $("#foot").removeAttribute("title");
   $("#refresh").disabled = false;
   $("#refresh").textContent = "刷新";
   renderAll();
@@ -362,7 +359,7 @@ async function load(refresh = false) {
   if (!D) {
     state.hidden = false;
     state.classList.remove("error");
-    state.textContent = refresh ? "正在重新读取本机 tokscale 数据…" : "正在读取本机 tokscale 数据…";
+    state.textContent = refresh ? "正在重新读取…" : "正在读取…";
   }
   try {
     const data = await orca.plugin.request("usage.pulse", { refresh }, { timeoutMs: 120000 });

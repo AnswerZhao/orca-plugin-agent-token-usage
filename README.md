@@ -12,6 +12,7 @@
 - 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
 - 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
+- 数据完整性提示：能归属到某个 agent 的提示（例如没有用量记录的会话数）以中文小字附在对应行；不能归属的提示合并为底部一行。
 
 面板数据来自 worker 的 `usage.pulse`：近 60 天每日数据（30 天视图也需要上一段做环比）加今天按小时数据。worker 调用 `tokscale graph` 获取每日 client × model token，并对每个逻辑 agent 调用一次 `tokscale hourly --today --json`；hourly 输出没有 reasoning 字段，因此小时图中的 reasoning 计为 0。html 面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。
 
