@@ -1,18 +1,21 @@
 # Agent Token Usage
 
-一个只在本机运行的 Orca 插件，用 [tokscale](https://github.com/junhoyeo/tokscale) 汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity 和 Devin CLI。面板按逻辑 agent 显示；Antigravity 是一行，合并 IDE 与 CLI 等多个 tokscale client，不提供按 client 拆分的 token 数字。插件只统计 token，不估算价格，也不展示 cost；读取时始终给 tokscale 加 `--offline`，不使用 login、submit、leaderboard 等会上传数据的功能。
+一个只在本机运行的 Orca 插件，用 [tokscale](https://github.com/junhoyeo/tokscale) 汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity 和 Devin CLI。面板采用 `prototypes/` 里的 **Pulse** 设计，以 html panel（`"ui": "html"`）运行；Antigravity 是一行，合并 IDE 与 CLI 等多个 tokscale client，不提供按 client 拆分的 token 数字。插件只统计 token，不估算价格，也不展示 cost；读取时始终给 tokscale 加 `--offline`，不使用 login、submit、leaderboard 等会上传数据的功能。
 
 ## 面板内容
 
-右侧边栏面板 **Agent Token Usage** 提供：
+右侧边栏面板 **Agent Token Usage** 提供 Pulse 总览：
 
-- 总览：各逻辑 agent 的输入、输出、cache read、cache write、reasoning、总计和消息数；上方的 Agent 过滤器也会同步收窄总览行和总量。
-- 模型：按 agent + model + provider 分组。
-- 日 / 周：按日期或 ISO 周分组。
-- 项目：按 tokscale 的 `workspace,model` 分组归因到项目，并启用 `--merge-worktrees`。
-- 来源：每个逻辑 agent 使用哪些 tokscale client、读取哪些本地路径；数据源缺失或所选范围没有记录时，面板会说明原因，而不是静默显示 0。
+- 大数字：今天、近 7 天或近 30 天的 token 量，并与上一段相同长度的时间比较；默认只计新鲜 token（新输入 + cache write + 输出 + reasoning），cache read 单独说明，也可用“含缓存读取”切换为全量。
+- 三个指标：缓存命中率、消息数、输出 + reasoning。
+- 趋势：今天按小时、7/30 天按天绘制四个逻辑 agent 的堆叠柱；下方单独的命中率走势带。
+- 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
+- 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
+- 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
 
-状态栏的 **Tokens** 显示最近 7 天总量，点击后会重新扫描并广播给已打开的面板。
+面板数据来自 worker 的 `usage.pulse`：近 60 天每日数据（30 天视图也需要上一段做环比）加今天按小时数据。worker 调用 `tokscale graph` 获取每日 client × model token，并对每个逻辑 agent 调用一次 `tokscale hourly --today --json`；hourly 输出没有 reasoning 字段，因此小时图中的 reasoning 计为 0。html 面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。
+
+状态栏的 **Tokens** 显示最近 7 天总量，点击后执行刷新命令，重新扫描并广播给已打开的面板；面板右上角也有“刷新”。
 
 ## tokscale 依赖
 
@@ -41,7 +44,7 @@ worker 依次寻找 `/opt/homebrew/bin/tokscale`、`/usr/local/bin/tokscale`、�
 
 ## 开发、验证和加载
 
-本仓库不需要构建；Orca 加载时会转译 `src/worker.ts` 和 `src/panel.tsx`。`npm install` 只安装 typecheck 用的 TypeScript 和 Node types。
+本仓库不需要构建；`src/panel.html` 是直接加载的 html panel，Orca 加载时会转译 `src/worker.ts`。`npm install` 只安装 typecheck 用的 TypeScript 和 Node types。
 
 ```sh
 npm install
@@ -51,43 +54,50 @@ orca plugin test .
 orca plugin check .
 ```
 
+`src/panel.check.ts` 仍保留了 populated / missing 场景的夹具数据定义，但 Orca 1.4.314 的 `plugin check` 和 `plugin shot --scenario` 只执行 components panel；对 html panel 它们不会渲染这些场景（`--scenario` 会明确报 “components panels only”）。因此当前自动化验证以 worker / 数据构建单元测试、静态 validate/check，以及真实面板截图为主。
+
 加载开发插件：
 
 ```sh
 orca plugin dev load . --json
 ```
 
-因为这是 `trusted-worker` 插件，Orca 会返回 `approval_required`、fingerprint 和授权清单。不要在插件代码或文档里绕过这一步；由插件所有者确认清单后，用 Orca 打印的 fingerprint 执行：
+因为这是 `trusted-worker` 插件，首次加载或权限范围变化时 Orca 可能返回 `approval_required`、fingerprint 和授权清单。不要在插件代码或文档里绕过这一步；由插件所有者确认清单后，用 Orca 打印的 fingerprint 执行：
 
 ```sh
 orca plugin dev load . --json --approve <fingerprint>
 ```
 
-fingerprint 绑定当时的插件文件内容；任何源文件或 manifest 改动后都需要重新获取。
-
 ## 与 tokscale CLI 对账
 
-`scripts/compare.mjs` 会把插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的下面的 tokscale JSON 分组结果逐项比较。面板不展示这个 per-client breakdown；它只用于对账（需要支持 TypeScript type stripping 的新版 Node.js，例如本机 Node 24）：
+`scripts/compare.mjs` 做两层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如本机 Node 24）：
+
+1. 插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的 `tokscale models --group-by client,model --json` 逐项比较。面板不展示这个 per-client breakdown；它只用于对账。
+2. Pulse 的 60 天每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
 
 ```sh
-node scripts/compare.mjs 2026-12-13 2026-12-19
+node scripts/compare.mjs 2026-12-12 2026-12-18
 ```
 
-退出码为 0 表示完全一致，并输出 `plugin` / `tokscale` 两组数字。若 agent 正在运行并在两次扫描之间写入新记录，可能出现很小差异；等扫描期间没有新记录落盘后重跑即可。
+退出码为 0 表示完全一致，并输出 `plugin` / `tokscale` 和 `pulseLogical` 数字。自定义范围必须落在 Pulse 当前 60 天窗口内，否则 logical 部分会标记为未覆盖。若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异；对已经结束的日期范围对账最稳定。
 
 ## 截图
 
-`shots/panel-live.png` 是已加载插件的真实面板截图；`shots/panel-live-antigravity.png` 是真实面板筛选到合并后的 Antigravity 逻辑行后的截图。生成命令：
+`shots/panel-pulse-dark.png` 和 `shots/panel-pulse-light.png` 是已加载插件的真实面板截图（380 px 宽）：
 
 ```sh
-orca plugin shot local.agent-token-usage --theme dark --width 430 --out shots/panel-live.png
-orca plugin shot local.agent-token-usage --theme dark --width 430 \
-  --act '[{"select":{"label":"Agent"},"value":"antigravity"}]' \
-  --out shots/panel-live-antigravity.png
+orca plugin open local.agent-token-usage
+sleep 4
+orca plugin shot local.agent-token-usage --theme dark --width 380 --out shots/panel-pulse-dark.png
+orca plugin open local.agent-token-usage
+sleep 4
+orca plugin shot local.agent-token-usage --theme light --width 380 --out shots/panel-pulse-light.png
 ```
 
-`shots/panel-populated.png` 是较早的 scenario replay 截图：
+先打开并等待几秒是为了让 html panel 的 `usage.pulse` 请求完成；`plugin shot` 对 html panel 只等待页面加载，不会像 components panel 那样等待 `plugin.request` 画完。
 
-```sh
-orca plugin shot . --scenario populated --theme dark --width 430 --out shots/panel-populated.png
-```
+html panel 不支持 `orca plugin shot --act` 的组件操作；交互状态可在浏览器式面板内手动验证。
+
+## 设计原型
+
+`prototypes/` 已作为设计参考提交。`prototypes/pulse.html` 是当前面板来源；`ledger.html` 和 `composition.html` 是未采用的备选方向。`prototypes/README.md` 记录了数据形状、口径和移植注意事项。

@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulse · Agent Token Usage</title>
+<style>
+/* 宿主主题变量替身。移植到 html 面板时删掉这一段：Orca 会注入真实的 --orca-* 并在 <html> 上加 dark / light 类。 */
+html.dark{--orca-background:#0c0c0d;--orca-foreground:#e7e7e9;--orca-card:#131315;--orca-card-foreground:#e7e7e9;--orca-popover:#1a1a1d;--orca-popover-foreground:#ededef;--orca-muted:#1d1d20;--orca-muted-foreground:#8c8c95;--orca-accent:#232327;--orca-accent-foreground:#f2f2f3;--orca-primary:#e7e7e9;--orca-primary-foreground:#0c0c0d;--orca-border:#27272b;--orca-input:#303035;--orca-ring:#6d9cf0;--orca-radius:8px}
+html.light{--orca-background:#ffffff;--orca-foreground:#18181b;--orca-card:#fafafa;--orca-card-foreground:#18181b;--orca-popover:#ffffff;--orca-popover-foreground:#18181b;--orca-muted:#f1f1f3;--orca-muted-foreground:#6b6b74;--orca-accent:#ececef;--orca-accent-foreground:#18181b;--orca-primary:#18181b;--orca-primary-foreground:#fafafa;--orca-border:#e4e4e7;--orca-input:#d9d9de;--orca-ring:#3a6fd6;--orca-radius:8px}
+html{--orca-font-sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;--orca-font-mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+
+/* 插件自有变量 */
+html.dark{color-scheme:dark;--c-codex:#3fb8a5;--c-claude:#e0875a;--c-antigravity:#6f9df0;--c-devin:#b08ee0}
+html.light{color-scheme:light;--c-codex:#14917f;--c-claude:#c9622f;--c-antigravity:#3a6fd6;--c-devin:#8657c2}
+:root{--fg:var(--orca-foreground);--dim:var(--orca-muted-foreground);--line:var(--orca-border);--r:var(--orca-radius)}
+
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--orca-background);color:var(--fg);font:13px/1.45 var(--orca-font-sans);-webkit-font-smoothing:antialiased}
+body{padding:14px 14px 18px;min-width:300px}
+.num{font-family:var(--orca-font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--orca-ring);outline-offset:1px}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.title{font-size:13px;font-weight:600;letter-spacing:.01em}
+.stamp{font-size:11px;color:var(--dim)}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.seg{display:inline-flex;padding:2px;border-radius:calc(var(--r) - 1px);background:var(--orca-muted);border:1px solid var(--line)}
+.seg button{padding:3px 10px;border-radius:calc(var(--r) - 3px);color:var(--dim);font-size:12px;line-height:18px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--orca-card);color:var(--fg);box-shadow:0 0 0 1px var(--line),0 1px 2px rgb(0 0 0 / .12)}
+.toggle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);padding:3px 2px}
+.toggle .sw{width:26px;height:15px;border-radius:8px;background:var(--orca-input);position:relative;transition:background .15s}
+.toggle .sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--orca-background);transition:transform .15s}
+.toggle[aria-pressed=true]{color:var(--fg)}
+.toggle[aria-pressed=true] .sw{background:var(--fg)}
+.toggle[aria-pressed=true] .sw::after{transform:translateX(11px)}
+
+.hero .label{font-size:12px;color:var(--dim)}
+.hero .big{display:flex;align-items:baseline;gap:4px;margin:2px 0 4px}
+.hero .big .v{font-size:44px;line-height:1;font-weight:500;letter-spacing:-.04em}
+.hero .big .u{font-size:18px;color:var(--dim);font-weight:500}
+.hero .delta{margin-left:auto;align-self:center;font-size:11.5px;color:var(--dim);text-align:right;line-height:1.3}
+.hero .delta b{display:block;font-weight:500;color:var(--fg);font-size:12.5px}
+.hero .sub{font-size:12px;color:var(--dim)}
+.hero .sub .num{color:var(--fg)}
+
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--orca-card)}
+.kpis>div{padding:9px 10px 8px;min-width:0}
+.kpis>div+div{border-left:1px solid var(--line)}
+.kpis .k{font-size:11px;color:var(--dim);white-space:nowrap}
+.kpis .v{font-size:16px;margin-top:1px;white-space:nowrap}
+.kpis .v small{font-size:11px;color:var(--dim);margin-left:1px}
+
+section{margin-top:20px}
+section h2{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;margin-bottom:8px}
+section h2 span{font-weight:400;color:var(--dim);font-size:11px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font-size:10px;fill:var(--dim);font-family:var(--orca-font-mono)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--dim)}
+.legend i,.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
+.legend .hit i{height:0;border-top:1.5px solid var(--fg);opacity:.75;border-radius:0;width:12px;vertical-align:3px}
+
+.sharebar{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin-bottom:6px}
+.sharebar div{min-width:2px;transition:flex-grow .35s ease}
+.rows{list-style:none;padding:0}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto 42px 66px;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}
+.rows .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows .val{text-align:right}
+.rows .pct{text-align:right;color:var(--dim);font-size:12px}
+.hitcell{display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+.hitcell span{font-size:11px;color:var(--dim)}
+.meter{width:100%;height:3px;border-radius:2px;background:var(--orca-muted);overflow:hidden}
+.meter div{height:100%;background:var(--fg);opacity:.55}
+.rows li.zero{color:var(--dim)}
+
+.cache{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--orca-card)}
+.ring{position:relative;width:76px;height:76px}
+.ring svg{width:76px;height:76px;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .c b{font-size:16px;font-weight:500}
+.ring .c span{font-size:10px;color:var(--dim)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px}
+.kv dt{color:var(--dim)}
+.kv dd{text-align:right}
+.note{grid-column:1/-1;font-size:11px;color:var(--dim);border-top:1px dashed var(--line);padding-top:8px}
+footer{margin-top:18px;font-size:11px;color:var(--dim)}
+
+#tip{position:fixed;z-index:9;pointer-events:none;min-width:150px;max-width:220px;padding:8px 10px;border-radius:var(--r);background:var(--orca-popover);color:var(--orca-popover-foreground);border:1px solid var(--line);box-shadow:0 6px 24px rgb(0 0 0 / .22);font-size:11.5px;opacity:0;transition:opacity .08s}
+#tip.on{opacity:1}
+#tip .h{font-weight:600;margin-bottom:4px}
+#tip .r{display:flex;justify-content:space-between;gap:12px;line-height:1.6}
+#tip .r span:first-child{color:var(--dim)}
+#tip .t{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+
+.fade{animation:fade .35s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}.sharebar div{transition:none}}
+@media (max-width:350px){.hero .big .v{font-size:38px}.rows li{grid-template-columns:minmax(0,1fr) auto 38px 54px;gap:8px}.kpis .v{font-size:14.5px}}
+@media (min-width:500px){.hero .big .v{font-size:52px}}
+</style>
+</head>
+<body>
+<header><div class="title">Token 用量</div><div class="stamp" id="stamp"></div></header>
+<div class="controls">
+  <div class="seg" role="group" aria-label="时间范围" id="range">
+    <button data-r="today">今天</button><button data-r="7d" aria-pressed="true">7 天</button><button data-r="30d">30 天</button>
+  </div>
+  <button class="toggle" id="cache" aria-pressed="false"><span class="sw"></span>含缓存读取</button>
+</div>
+
+<div class="hero fade" id="hero"></div>
+<div class="kpis fade" id="kpis"></div>
+
+<section class="fade">
+  <h2>趋势 <span id="trendNote"></span></h2>
+  <div class="chart" id="chart"></div>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="fade">
+  <h2>按 Agent <span id="shareNote"></span></h2>
+  <div class="sharebar" id="sharebar"></div>
+  <ul class="rows" id="rows"></ul>
+</section>
+
+<section class="fade">
+  <h2>缓存</h2>
+  <div class="cache" id="cachebox"></div>
+</section>
+
+<footer id="foot"></footer>
+<div id="tip"></div>
+
+<script>
+const D = {"generatedAt":"2026-12-19T15:04","source":"tokscale graph --since 2026-09-27 --offline; tokscale hourly --today --json -c <clients> --offline","fields":["input","output","cacheRead","cacheWrite","reasoning","messages"],"agents":[{"id":"codex","name":"Codex","clients":["codex"]},{"id":"claude","name":"Claude Code","clients":["claude"]},{"id":"antigravity","name":"Antigravity","clients":["antigravity","antigravity-cli","antigravity-extension"]},{"id":"devin","name":"Devin CLI","clients":["devin-cli"]}],"dates":["2026-09-27","2026-09-28","2026-09-29","2026-09-30","2026-10-01","2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-10","2026-10-11","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-10-31","2026-11-01","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-07","2026-11-08","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-14","2026-11-15","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-12","2026-12-13","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-19"],"daily":{"codex":[[122939,10688,1617280,0,1072,41],[0,0,0,0,0,0],[0,0,0,0,0,0],[835257,54160,20969856,0,15554,270],[867817,33342,13822720,0,15864,147],[867532,10818,5789440,0,2603,36],[913,121,38528,0,0,1],[2193547,143281,58155264,0,12162,721],[43300,523,86912,0,45,3],[171318,10221,2027392,0,292,29],[0,0,0,0,0,0],[254268,7618,1656960,0,1162,32],[20987,4442,1402240,0,1536,13],[0,0,0,0,0,0],[532658,27005,7358976,0,6641,103],[27002,645,0,0,109,1],[735347,45021,16457216,0,15107,200],[130100,19697,1115904,0,5962,41],[883962,34517,11424768,0,39456,185],[79397,10848,1465856,0,3925,26],[0,0,0,0,0,0],[165410,10275,7713408,0,8009,76],[0,0,0,0,0,0],[86854,7475,1163008,0,528,22],[0,0,0,0,0,0],[0,0,0,0,0,0],[179795,14546,2925696,0,11154,39],[1906690,211615,101634432,0,155998,854],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[41405,561,36992,0,0,2],[0,0,0,0,0,0],[12705,276,84480,0,99,4],[835488,34785,9883136,0,15380,174],[1297647,60564,20789120,0,70166,227],[676297,53141,27027840,0,15004,280],[788648,21825,14472064,0,5743,121],[646830,43630,32147840,0,71974,219],[493281,41558,17195264,0,20946,257],[275264,24718,16353024,0,13874,187],[465567,19710,9459200,0,9466,97],[1002750,58921,21347456,0,31274,222],[130469,6590,3186688,0,2699,43],[40567,1295,200960,0,455,6],[2625740,203162,107881856,0,236574,451],[2362115,60919,85149952,0,96332,223],[18398,2497,2915200,0,4564,18],[317774,20471,5081728,0,4600,62],[168190,2158,717440,0,953,10],[23470,688,102912,0,64,4],[0,0,0,0,0,0],[28244,922,113792,0,0,4],[108930,9349,1543040,0,2557,29],[0,0,0,0,0,0],[0,0,0,0,0,0],[65774,3172,614144,0,1948,18],[0,0,0,0,0,0],[94688,1605,436480,0,1499,12],[1111652,87142,31052288,0,31207,381],[240853,4039,2763136,0,2111,19],[0,0,0,0,0,0],[0,0,0,0,0,0],[269728,26251,12687872,0,5510,131],[0,0,0,0,0,0],[0,0,0,0,0,0],[56213,2136,359680,0,211,8],[174731,12546,1571712,0,2168,25],[0,0,0,0,0,0],[178835,17092,4068224,0,5970,51],[0,0,0,0,0,0],[31885,2309,381696,0,408,11],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[375616,10603,2066816,0,862,33],[0,0,0,0,0,0],[160045,28596,8629120,0,1434,135],[387842,85638,20479130,0,3012,242],[864559,37445,21132410,0,1492,155],[521677,30134,3939959,0,739,86],[0,0,0,0,0,0],[383412,38021,11245931,0,1661,181],[115818,2037,1062817,0,68,10]],"claude":[[198,106779,18946768,762387,0,98],[0,0,0,0,0,0],[0,0,0,0,0,0],[384,292578,37028145,936326,0,192],[10880332,696853,90334661,1940570,0,714],[18610902,612038,60810942,196694,0,707],[334,208223,21937221,581150,0,167],[410,256495,75424694,1659638,0,202],[94,102168,5958346,502872,0,45],[24,7696,850559,104523,0,12],[14,12035,717246,82005,0,7],[96,37342,4164398,216455,0,48],[190,98958,10230927,478217,0,95],[150,85660,8642505,406305,0,75],[818,332884,42182525,2013291,0,397],[922,393882,61091197,1933710,0,460],[748,282021,69566842,1560253,0,367],[662,185087,44658233,787180,0,319],[53752,714132,110938510,3324654,0,674],[697497,415759,80726563,2475783,0,512],[2278039,499840,122683880,3880749,0,614],[1424380,471279,103907624,1175215,0,830],[484577,99565,10528845,538363,0,100],[525450,166142,35549745,376428,0,332],[290699,396539,59128301,2168102,0,405],[404,135587,41006469,918583,0,191],[346083,460334,99969600,1903581,0,670],[2040058,1064642,138022852,4442381,0,728],[131831,610805,93497322,1949685,0,511],[238,126866,18968632,800572,0,116],[380372,116081,13527963,396761,0,69],[66,30356,4831856,226484,0,33],[40,10886,807963,91468,0,15],[0,0,0,0,0,0],[229806,83736,8465920,0,0,155],[625879,110261,15783584,0,0,171],[3115,882,28416,0,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[226437,65855,4992000,0,0,80],[0,0,0,0,0,0],[0,0,0,0,0,0],[262799,65865,1612544,0,0,63],[47988,5950,928768,0,0,25],[468481,20728,4077568,0,0,64],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[254809,137972,1301632,0,0,34],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[661361,1277524,74417852,0,0,702],[0,0,0,0,0,0],[0,0,0,0,0,0],[114881,10675,1019136,0,0,33],[0,0,0,0,0,0],[0,0,0,0,0,0],[638459,113384,22049024,0,0,174],[0,0,0,0,0,0],[22959,3140,47112,0,0,3],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],"antigravity":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[35687,14,0,0,386,3],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[155952,16785,889290,0,12843,27],[656788,11448,1033482,0,23693,73],[261152,14415,851745,0,25898,40],[0,0,0,0,0,0],[1846696,124707,57334562,0,82913,477],[135282,3535,228255,0,17513,11],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[452035,15241,863414,0,36072,69],[265681,5499,1622428,0,9714,33],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[148750,3248,1070638,0,7018,21],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[310017,6820,2288343,0,11264,70],[164445,4529,431392,0,7642,28],[21716,794,38336,0,1802,5],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[293681,61807,8543610,0,30679,52],[419756,13880,6756415,0,14915,38],[0,0,0,0,0,0],[274796,43714,4326749,0,37046,55],[1233761,82010,18060702,0,65329,76],[374312,2632,369922,0,5265,2],[3454710,225396,27681842,0,152096,295],[93308,15874,383311,0,19572,10],[724238,64688,6546436,0,47780,94],[0,0,0,0,0,0],[412647,133026,8075254,0,24231,47]],"devin":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[126924,7850,316463,0,0,12],[1171148,150388,9159845,0,0,96],[419668,39199,5612544,0,0,37],[55739,31101,1643328,0,0,22],[364796,62816,4852992,0,0,134],[824307,124027,10544287,145161,0,126],[201627,56020,5118942,309785,0,38],[757064,115989,6722832,0,0,139],[0,0,0,0,0,0],[363620,57948,6388736,0,0,108],[1242542,191681,32237371,180044,0,345],[256097,65159,11709805,283488,0,72],[1742855,298100,18487260,451966,0,255],[4418228,516951,70982401,665310,0,848],[1866998,178027,34907456,0,0,376],[7636634,536731,88299035,0,0,1034],[2115767,105392,16368384,0,0,238],[7968572,490996,82844256,0,0,1060],[7613117,428489,50800614,0,0,583],[7262189,350930,47517657,32860,0,613],[11063776,815816,131585280,0,0,1477],[5726354,271430,40521984,0,0,497],[6080050,579054,96539520,16036,0,1069],[1408527,164549,35675584,0,0,347],[4907225,316263,48306272,0,0,605],[5295244,237759,24340608,0,0,357],[2223936,122313,16750528,0,0,203],[5416595,391628,58305368,948006,0,647],[2435569,262085,38417806,1048315,0,339],[2394010,532916,40751387,907039,0,487],[1791530,377899,27106277,1259352,0,356],[2316635,146022,9331825,24036,0,232],[4972161,339299,42224960,0,0,488],[7373075,448188,80243328,0,0,729],[10845344,371169,49966976,0,0,716],[1353854,266314,42771785,430553,0,496]]},"hourly":{"codex":[[5494,1029,570009,0,0,5],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[110324,1008,492808,0,0,5],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],"claude":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],"antigravity":[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[212964,16479,1522392,0,0,23],[199683,116547,6552862,0,0,24],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],"devin":[[64412,16366,1159008,0,0,26],[0,0,0,0,0,0],[0,0,0,0,0,0],[90036,14668,0,0,0,4],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[99468,7223,154752,0,0,8],[0,0,0,0,0,0],[0,0,0,0,0,0],[121927,22976,4491296,0,0,51],[0,0,0,0,0,0],[195045,16914,1732561,68499,0,30],[751144,152665,31433172,331397,0,339],[31822,35502,3800996,30657,0,38],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]},"models":{"today":{"codex":[["gpt-6.3-astra",115818,2037,1062817,0,68,10]],"claude":[],"antigravity":[["gemini-4-neon",412647,133026,8075254,0,24231,47]],"devin":[["swe-2-1",1015499,154358,32064192,0,0,342],["swe-2-1-high",211836,47164,5650304,0,0,78],["claude-opus-5-5-high",114,43544,3523832,362054,0,43],["claude-opus-5-5-xhigh",7427,13860,1378705,68499,0,24],["swe-2-flash-medium",99468,7223,154752,0,0,8],["swe-2-1-medium",19510,165,0,0,0,1]]},"7d":{"codex":[["gpt-6.3-astra",2427284,221676,66462537,0,8176,806],["codex-auto-review",6069,195,26830,0,230,3]],"claude":[["minimax-m4",22959,3140,47112,0,0,3]],"antigravity":[["gemini-4-neon",5840158,481627,60777500,0,248264,390],["gemini-4-hydrogen-tiered-high",452818,41999,339967,0,66009,134]],"devin":[["swe-2-1",7984715,674122,106915968,0,0,1276],["swe-2-1-high",14570492,625051,81789984,0,0,943],["claude-opus-5-5-medium",124226,360079,26191249,2190427,0,348],["swe-2-medium",1066725,400597,26250688,0,0,264],["swe-2-high",1237565,92812,21310528,0,0,207],["swe-2-1-medium",3464758,160881,18577664,0,0,268],["swe-2-1-high-priority",1555304,45700,4337984,0,0,45],["claude-opus-5-5-high",114,43544,3523832,362054,0,43],["swe-2-flash-medium",1035283,65161,2119936,0,0,86],["claude-opus-5-5-xhigh",7427,13860,1378705,68499,0,24]]},"30d":{"codex":[["gpt-6.3-astra",2427284,221676,66462537,0,8176,806],["gpt-6.2-sol",2280475,163294,53859712,0,48562,624],["codex-auto-review",325569,3796,2169166,0,3562,68]],"claude":[["minimax-m4",1322779,1394048,96513988,0,0,879],["deepseek-v4-pro",254809,137972,1301632,0,0,34],["minimax-m3.1-flash",114881,10675,1019136,0,0,33]],"antigravity":[["gemini-4-neon",6828391,601028,80404274,0,330904,535],["gemini-4-hydrogen-tiered-high",452818,41999,339967,0,66009,134]],"devin":[["swe-2-1-medium",48358377,3426483,524175616,0,0,6462],["swe-2-1-high",37556811,1842868,260561568,0,0,2922],["swe-2-1",17637190,1467607,236926592,0,0,2733],["claude-opus-5-5-medium",151645,709825,78583347,5354759,0,649],["swe-2-high",5473457,398517,58816864,0,0,788],["swe-2-medium",1834358,564675,46030592,0,0,502],["gpt-6-1-sol-low",546,76836,18320491,722582,0,182],["swe-2-flash-medium",2460582,157990,5572608,0,0,221],["gemini-4-carbon-medium",1034548,120872,6761228,0,0,72],["gemini-4-neon-high",797137,100903,6211013,0,0,66],["swe-2-1-high-priority",1692964,54349,4527296,0,0,53],["gemini-4-neon-medium",1818082,35668,3506370,0,0,22],["claude-opus-5-5-high",114,43544,3523832,362054,0,43],["claude-opus-5-5-xhigh",7427,13860,1378705,68499,0,24],["claude-sonnet-5-5-medium",6868,3853,328115,32860,0,10],["compactor",197518,17006,0,0,0,3],["swe-2-1-low",21567,251,0,0,0,1],["claude-opus-5-5-high-fast",4,10,0,16036,0,1]]},"56d":{"codex":[["gpt-6.1-sol",6358936,515294,245408896,0,377859,1834],["gpt-6-luna",5021599,129690,123255552,0,211703,593],["gpt-6.3-astra",2427284,221676,66462537,0,8176,806],["gpt-6.2-sol",2389405,172643,55402752,0,51119,653],["codex-auto-review",1195883,17203,7651662,0,14167,252]],"claude":[["claude-sonnet-5-5",1354,759606,117389195,3033225,0,667],["minimax-m4",1322779,1394048,96513988,0,0,879],["kimi-k3",1737028,320212,34205216,0,0,523],["claude-opus-5-5",511193,135388,14244541,431745,0,77],["deepseek-v4-pro",382286,171037,2985216,0,0,70],["minimax-m3.1-flash",114881,10675,1019136,0,0,33]],"antigravity":[["gemini-4-neon",6828391,601028,80404274,0,330904,535],["gemini-3.8-flash-n",1267116,31337,6518893,0,72805,195],["gemini-4-hydrogen-tiered-high",452818,41999,339967,0,66009,134],["gemini-3.8-flash-tiered",220105,7345,0,0,18220,38],["claude-sonnet-4-6",10705,984,23913,0,0,4]],"devin":[["swe-2-1-medium",48358377,3426483,524175616,0,0,6462],["swe-2-1-high",37556811,1842868,260561568,0,0,2922],["swe-2-1",17637190,1467607,236926592,0,0,2733],["swe-2-high",7461973,637919,84123104,0,0,1132],["claude-opus-5-5-medium",158811,775728,82770002,5499920,0,690],["swe-2-medium",1834358,564675,46030592,0,0,502],["gpt-6-1-sol-low",546,76836,18320491,722582,0,182],["gemini-4-carbon-medium",1852709,219023,9397792,0,0,112],["swe-2-flash-medium",2460582,157990,5572608,0,0,221],["gemini-4-neon-high",797137,100903,6211013,0,0,66],["swe-2-1-high-priority",1692964,54349,4527296,0,0,53],["gemini-4-neon-medium",1818082,35668,3506370,0,0,22],["claude-opus-5-5-high",114,43544,3523832,362054,0,43],["claude-opus-5-5-xhigh",7427,13860,1378705,68499,0,24],["compactor",346257,28931,0,0,0,5],["claude-sonnet-5-5-medium",6868,3853,328115,32860,0,10],["swe-2-1-low",21567,251,0,0,0,1],["claude-opus-5-5-high-fast",4,10,0,16036,0,1]]},"84d":{"codex":[["gpt-6.1-sol",8196050,660719,296470656,0,385406,2366],["gpt-6-luna",7621005,380889,250315392,0,441929,1640],["gpt-6.3-astra",2427284,221676,66462537,0,8176,806],["gpt-6.2-sol",2389405,172643,55402752,0,51119,653],["gpt-6-astra",2416688,167454,39159424,0,21610,448],["codex-auto-review",3473359,55503,29718990,0,29415,842],["gpt-5.6-sol",974409,54480,17477504,0,22548,223]],"claude":[["claude-opus-5-5",2861703,5546948,1048536406,29882614,0,5930],["kimi-k3",37021947,1844252,235028976,0,0,2747],["claude-sonnet-5-5",3138,1958423,237252680,8896739,0,1549],["minimax-m4",1322779,1394048,96513988,0,0,879],["deepseek-v4-pro",382286,171037,2985216,0,0,70],["minimax-m3.1-flash",114881,10675,1019136,0,0,33],["claude-haiku-5-5",4,101,28488,51032,0,2]],"antigravity":[["gemini-4-neon",6828391,601028,80404274,0,330904,535],["gemini-3.8-flash-n",4223391,198706,66627972,0,218538,815],["gemini-4-hydrogen-tiered-high",452818,41999,339967,0,66009,134],["gemini-3.8-flash-tiered",220105,7345,0,0,18220,38],["claude-sonnet-4-6",10705,984,23913,0,0,4]],"devin":[["swe-2-1-medium",48358377,3426483,524175616,0,0,6462],["swe-2-1-high",37556811,1842868,260561568,0,0,2922],["swe-2-1",17637190,1467607,236926592,0,0,2733],["swe-2-high",7461973,637919,84123104,0,0,1132],["claude-opus-5-5-medium",158811,775728,82770002,5499920,0,690],["swe-2-medium",1834358,564675,46030592,0,0,502],["gpt-6-1-sol-low",546,76836,18320491,722582,0,182],["gemini-4-carbon-medium",1852709,219023,9397792,0,0,112],["swe-2-flash-medium",2460582,157990,5572608,0,0,221],["gemini-4-neon-high",797137,100903,6211013,0,0,66],["swe-2-1-high-priority",1692964,54349,4527296,0,0,53],["gemini-4-neon-medium",1818082,35668,3506370,0,0,22],["claude-opus-5-5-high",114,43544,3523832,362054,0,43],["claude-opus-5-5-xhigh",7427,13860,1378705,68499,0,24],["compactor",346257,28931,0,0,0,5],["claude-sonnet-5-5-medium",6868,3853,328115,32860,0,10],["swe-2-1-low",21567,251,0,0,0,1],["claude-opus-5-5-high-fast",4,10,0,16036,0,1]]}}};
+const AG = D.agents, N = D.dates.length;
+const S = { range: "7d", cache: false };
+const $ = s => document.querySelector(s);
+
+/* 主题：Orca 会改 <html> 的 class 并发 theme 事件；原型里用 ?theme= 和 postMessage 模拟 */
+const setTheme = t => document.documentElement.className = t;
+setTheme(new URLSearchParams(location.search).get("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+addEventListener("message", e => e.data && e.data.theme && setTheme(e.data.theme));
+
+const zero = () => [0, 0, 0, 0, 0, 0];
+const add = (a, b) => { for (let i = 0; i < 6; i++) a[i] += b[i]; return a; };
+const fresh = v => v[0] + v[1] + v[3] + v[4];
+const total = v => fresh(v) + v[2];
+const hit = v => { const d = v[2] + v[0] + v[3]; return d ? v[2] / d : 0; };
+const metric = v => S.cache ? total(v) : fresh(v);
+const span = r => r === "today" ? 1 : r === "7d" ? 7 : 30;
+const color = id => `var(--c-${id})`;
+
+function fmt(n, d) {
+  if (n >= 1e9) return [(n / 1e9).toFixed(2), "B"];
+  if (n >= 1e6) return [(n / 1e6).toFixed(d ?? (n >= 1e8 ? 0 : 1)), "M"];
+  if (n >= 1e3) return [(n / 1e3).toFixed(d ?? (n >= 1e5 ? 0 : 1)), "K"];
+  return [String(Math.round(n)), ""];
+}
+const f = (n, d) => fmt(n, d).join("");
+const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
+const intf = n => n.toLocaleString("zh-CN");
+
+function sums(offset = 0) {
+  const n = span(S.range), to = N - offset * n, out = {};
+  for (const a of AG) { const s = zero(); for (let i = Math.max(0, to - n); i < to; i++) add(s, D.daily[a.id][i]); out[a.id] = s; }
+  return out;
+}
+const all = o => Object.values(o).reduce((s, v) => add(s, v), zero());
+
+function buckets() {
+  if (S.range === "today") {
+    const now = new Date(D.generatedAt).getHours();
+    return Array.from({ length: 24 }, (_, h) => ({ label: `${h}:00`, short: h % 6 ? "" : String(h), future: h > now, v: Object.fromEntries(AG.map(a => [a.id, D.hourly[a.id][h]])) }));
+  }
+  const n = span(S.range);
+  return D.dates.slice(N - n).map((d, k) => {
+    const i = N - n + k, dt = new Date(d + "T00:00");
+    const step = n === 7 ? 1 : 7;
+    return { label: `${dt.getMonth() + 1}月${dt.getDate()}日 周${"日一二三四五六"[dt.getDay()]}`, short: (n - 1 - k) % step ? "" : (n === 7 ? "周" + "日一二三四五六"[dt.getDay()] : `${dt.getMonth() + 1}/${dt.getDate()}`), v: Object.fromEntries(AG.map(a => [a.id, D.daily[a.id][i]])) };
+  });
+}
+
+function niceMax(v) { if (!v) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+
+const RANGE_TXT = { today: "今天", "7d": "近 7 天", "30d": "近 30 天" };
+const PREV_TXT = { today: "较昨日全天", "7d": "较前 7 天", "30d": "较前 30 天" };
+
+function renderHero(cur, prev) {
+  const t = all(cur), p = all(prev), v = metric(t), [num, unit] = fmt(v);
+  const d = metric(p) ? v / metric(p) - 1 : 0;
+  const arrow = d >= 0 ? "↑" : "↓";
+  $("#hero").innerHTML = `
+    <div class="label">${RANGE_TXT[S.range]} · ${S.cache ? "全部 token（含缓存读取）" : "新鲜 token（不含缓存读取）"}</div>
+    <div class="big"><span class="v num">${num}</span><span class="u">${unit}</span>
+      <span class="delta">${S.range === "today" ? `<b class="num">${f(metric(p))}</b>昨日全天` : `<b class="num">${arrow} ${pct(Math.abs(d))}</b>${PREV_TXT[S.range]}`}</span></div>
+    <div class="sub">${S.cache
+      ? `其中缓存读取 <span class="num">${f(t[2])}</span>，占 ${pct(t[2] / (total(t) || 1))}`
+      : `另有缓存读取 <span class="num">${f(t[2])}</span>，已从图表中拆出`}</div>`;
+  $("#kpis").innerHTML = `
+    <div><div class="k">缓存命中率</div><div class="v num">${pct(hit(t), 1)}</div></div>
+    <div><div class="k">消息</div><div class="v num">${intf(t[5])}</div></div>
+    <div><div class="k">输出 + 推理</div><div class="v num">${fmt(t[1] + t[4]).join('<small>')}</small></div></div>`;
+}
+
+function renderChart() {
+  const B = buckets(), el = $("#chart");
+  const W = Math.max(280, el.clientWidth), padL = 34, padT = 6, ch = 116, stripT = padT + ch + 26, stripH = 24, H = stripT + stripH + 4;
+  const cw = W - padL;
+  const totals = B.map(b => AG.reduce((s, a) => s + metric(b.v[a.id]), 0));
+  const max = niceMax(Math.max(...totals));
+  const slot = cw / B.length, bw = Math.max(2, Math.min(22, slot * (B.length > 20 ? .7 : .58)));
+  const y = v => padT + ch - v / max * ch;
+  let g = "";
+  for (let k = 0; k <= 2; k++) {
+    const v = max * k / 2, yy = y(v);
+    g += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" style="stroke:var(--line);stroke-dasharray:${k ? "2 3" : "0"}"/>`;
+    g += `<text x="${padL - 6}" y="${yy + 3}" text-anchor="end">${k ? f(v) : "0"}</text>`;
+  }
+  const stackOrder = ["devin", "codex", "antigravity", "claude"];
+  let bars = "", hits = [], hov = "";
+  B.forEach((b, i) => {
+    const x = padL + slot * i + (slot - bw) / 2;
+    let acc = 0;
+    const segs = stackOrder.map(id => ({ id, v: metric(b.v[id]) })).filter(s => s.v > 0);
+    segs.forEach((s, j) => {
+      const h = s.v / max * ch, yy = y(acc + s.v);
+      const top = j === segs.length - 1;
+      bars += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, .8).toFixed(1)}" rx="${top ? 1.5 : 0}" style="fill:${color(s.id)}"/>`;
+      if (j < segs.length - 1 && h > 2) bars += `<rect x="${x.toFixed(1)}" y="${(yy).toFixed(1)}" width="${bw.toFixed(1)}" height="1" style="fill:var(--orca-background);opacity:.55"/>`;
+      acc += s.v;
+    });
+    if (b.future) bars += `<rect x="${x.toFixed(1)}" y="${padT + ch - 1}" width="${bw.toFixed(1)}" height="1" style="fill:var(--line)"/>`;
+    if (b.short) g += `<text x="${(padL + slot * i + slot / 2).toFixed(1)}" y="${padT + ch + 14}" text-anchor="middle">${b.short}</text>`;
+    const sum = AG.reduce((s, a) => add(s, b.v[a.id]), zero());
+    if (total(sum) > 0) hits.push([padL + slot * i + slot / 2, hit(sum)]);
+    hov += `<rect class="hov" data-i="${i}" x="${(padL + slot * i).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${stripT + stripH - padT}" style="fill:var(--fg);opacity:0"/>`;
+  });
+  const lo = Math.max(0, Math.floor((Math.min(...hits.map(h => h[1]), 1) - .02) * 20) / 20);
+  const hy = v => stripT + stripH - (v - lo) / (1 - lo) * stripH;
+  const pts = hits.map(([x, v]) => [x, hy(v)]);
+  let strip = `<rect x="${padL}" y="${stripT}" width="${cw}" height="${stripH}" rx="3" style="fill:var(--orca-muted)"/>`
+    + `<text x="${padL - 6}" y="${stripT + 9}" text-anchor="end">100%</text><text x="${padL - 6}" y="${stripT + stripH}" text-anchor="end">${pct(lo)}</text>`;
+  if (pts.length > 1) strip += `<polyline points="${pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ")}" style="fill:none;stroke:var(--fg);stroke-width:1.25;stroke-linejoin:round;opacity:.75"/>`;
+  if (pts.length && B.length <= 7) strip += pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" style="fill:var(--orca-muted);stroke:var(--fg);stroke-width:1.25"/>`).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}${hov}${bars}${strip}</svg>`;
+  el.querySelectorAll(".hov").forEach(r => {
+    r.addEventListener("pointerenter", () => { r.style.opacity = .06; const b = B[+r.dataset.i]; showTip(b.label, b.v); });
+    r.addEventListener("pointermove", moveTip);
+    r.addEventListener("pointerleave", () => { r.style.opacity = 0; hideTip(); });
+  });
+  $("#trendNote").textContent = S.range === "today" ? "按小时" : "按天";
+  $("#legend").innerHTML = AG.map(a => `<span><i style="background:${color(a.id)}"></i>${a.name}</span>`).join("") + `<span class="hit"><i></i>下方走势：缓存命中率</span>`;
+}
+
+function renderShare(cur) {
+  const list = AG.map(a => ({ ...a, s: cur[a.id], v: metric(cur[a.id]) })).sort((a, b) => b.v - a.v);
+  const sum = list.reduce((s, a) => s + a.v, 0) || 1;
+  $("#sharebar").innerHTML = list.filter(a => a.v > 0).map(a => `<div style="flex-grow:${a.v};background:${color(a.id)}" title="${a.name} ${pct(a.v / sum, 1)}"></div>`).join("");
+  $("#rows").innerHTML = list.map(a => {
+    const h = hit(a.s), z = a.v === 0;
+    return `<li class="${z ? "zero" : ""}" data-id="${a.id}">
+      <span class="name"><i class="dot" style="background:${color(a.id)}"></i>${a.name}</span>
+      <span class="val num">${z ? "—" : f(a.v)}</span>
+      <span class="pct num">${z ? "" : pct(a.v / sum, a.v / sum < .01 ? 1 : 0)}</span>
+      <span class="hitcell">${z ? "" : `<span>命中 <span class="num">${pct(h)}</span></span><span class="meter"><div style="width:${h * 100}%"></div></span>`}</span></li>`;
+  }).join("");
+  $("#rows").querySelectorAll("li").forEach(li => {
+    li.addEventListener("pointerenter", () => { const a = AG.find(x => x.id === li.dataset.id); showTip(a.name, { [a.id]: cur[a.id] }, true); });
+    li.addEventListener("pointermove", moveTip);
+    li.addEventListener("pointerleave", hideTip);
+  });
+  $("#shareNote").textContent = S.cache ? "占全部 token" : "占新鲜 token";
+}
+
+function renderCache(cur) {
+  const t = all(cur), h = hit(t), R = 32, C = 2 * Math.PI * R;
+  $("#cachebox").innerHTML = `
+    <div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="${R}" style="fill:none;stroke:var(--orca-muted);stroke-width:7"/>
+      <circle cx="38" cy="38" r="${R}" style="fill:none;stroke:var(--fg);stroke-width:7;stroke-dasharray:${(C * h).toFixed(2)} ${C.toFixed(2)};transition:stroke-dasharray .4s"/></svg>
+      <div class="c"><b class="num">${pct(h, 1)}</b><span>命中率</span></div></div>
+    <dl class="kv">
+      <dt>缓存读取</dt><dd class="num">${f(t[2])}</dd>
+      <dt>新输入</dt><dd class="num">${f(t[0])}</dd>
+      <dt>缓存写入</dt><dd class="num">${f(t[3])}</dd>
+      <dt>输出 / 推理</dt><dd class="num">${f(t[1])} / ${f(t[4])}</dd>
+    </dl>
+    <div class="note">命中率 = 缓存读取 ÷（缓存读取 + 新输入 + 缓存写入）。缓存读取通常占总量九成，所以默认只画新鲜 token。</div>`;
+}
+
+const tip = $("#tip");
+function showTip(head, vals, single) {
+  let rows = "", s = zero();
+  for (const a of AG) { const v = vals[a.id]; if (!v) continue; add(s, v); if (!single && !total(v)) continue;
+    rows += single
+      ? `<div class="r"><span>新输入</span><span class="num">${f(v[0])}</span></div><div class="r"><span>缓存读取</span><span class="num">${f(v[2])}</span></div><div class="r"><span>缓存写入</span><span class="num">${f(v[3])}</span></div><div class="r"><span>输出</span><span class="num">${f(v[1])}</span></div><div class="r"><span>推理</span><span class="num">${f(v[4])}</span></div><div class="r"><span>消息</span><span class="num">${intf(v[5])}</span></div>`
+      : `<div class="r"><span><i class="dot" style="background:${color(a.id)}"></i>${a.name}</span><span class="num">${f(metric(v))}</span></div>`; }
+  if (!total(s)) rows = `<div class="r"><span>无记录</span><span></span></div>`;
+  else if (!single) rows += `<div class="r t"><span>${S.cache ? "合计" : "新鲜合计"}</span><span class="num">${f(metric(s))}</span></div><div class="r"><span>缓存命中</span><span class="num">${pct(hit(s), 1)}</span></div>`;
+  tip.innerHTML = `<div class="h">${head}</div>${rows}`;
+  tip.classList.add("on");
+}
+function moveTip(e) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 12, y = e.clientY + 12;
+  if (x + w > innerWidth - 6) x = e.clientX - w - 12;
+  if (x < 6) x = 6;
+  if (y + h > innerHeight - 6) y = e.clientY - h - 12;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+
+function render() {
+  const cur = sums(), prev = sums(1);
+  renderHero(cur, prev); renderChart(); renderShare(cur); renderCache(cur);
+  document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === S.range));
+  $("#cache").setAttribute("aria-pressed", S.cache);
+}
+$("#range").addEventListener("click", e => { const r = e.target.closest("button")?.dataset.r; if (r) { S.range = r; render(); } });
+$("#cache").addEventListener("click", () => { S.cache = !S.cache; render(); });
+const gen = new Date(D.generatedAt);
+$("#stamp").textContent = `更新于 ${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
+$("#foot").textContent = "数据来自本机 tokscale，仅统计 token，不含费用。";
+new ResizeObserver(() => renderChart()).observe($("#chart"));
+render();
+</script>
+</body>
+</html>

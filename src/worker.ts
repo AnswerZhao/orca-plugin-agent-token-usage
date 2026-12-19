@@ -4,9 +4,14 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
+  AGENT_CLIENTS,
+  AGENTS,
+  buildPulseData,
   buildSnapshot,
+  pulseVectorTotal,
   TOKSCALE_CLIENTS,
   type AgentId,
+  type PulseData,
   type SourceStatus,
   type UsageRangeInput,
   type UsageSnapshot
@@ -15,6 +20,7 @@ import {
 const CLIENTS = TOKSCALE_CLIENTS.join(',')
 const CACHE_TTL_MS = 5 * 60 * 1000
 const TOKSCALE_TIMEOUT_MS = 120_000
+const PULSE_DAYS = 60
 
 type TokscaleRun = { stdout: string; stderr: string }
 
@@ -59,6 +65,24 @@ function runTokscale(args: string[], timeoutMs = TOKSCALE_TIMEOUT_MS): Promise<T
         resolve({ stdout, stderr })
       }
     )
+  })
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+export function localDateText(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+export function pulseDates(now = new Date(), days = PULSE_DAYS): string[] {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  start.setDate(start.getDate() - (days - 1))
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(start)
+    date.setDate(start.getDate() + index)
+    return localDateText(date)
   })
 }
 
@@ -258,8 +282,68 @@ export async function collectUsage(rangeInput?: UsageRangeInput): Promise<UsageS
   })
 }
 
+export async function collectPulse(): Promise<PulseData> {
+  const started = Date.now()
+  const dates = pulseDates()
+  const versionRun = await runTokscale(['--version'], 10_000)
+  const version = versionRun.stdout.trim().replace(/^tokscale\s+/i, '') || versionRun.stdout.trim()
+
+  const graphStarted = Date.now()
+  const graphRun = await runTokscale([
+    'graph',
+    '--offline',
+    '--no-spinner',
+    '--client',
+    CLIENTS,
+    '--since',
+    dates[0],
+    '--until',
+    dates[dates.length - 1]
+  ])
+  const graphMs = Date.now() - graphStarted
+  const graph = parseJson(graphRun.stdout, 'graph')
+
+  const hourlyStarted = Date.now()
+  const hourlyEntries = await Promise.all(
+    AGENTS.map(async (agent) => {
+      const run = await runTokscale([
+        'hourly',
+        '--today',
+        '--json',
+        '--offline',
+        '--no-spinner',
+        '-c',
+        AGENT_CLIENTS[agent.id].join(',')
+      ])
+      return [agent.id, parseJson(run.stdout, `hourly (${agent.id})`), run.stderr] as const
+    })
+  )
+  const hourlyMs = Date.now() - hourlyStarted
+  const hourlyByAgent = Object.fromEntries(
+    hourlyEntries.map(([agent, report]) => [agent, report])
+  ) as Record<AgentId, unknown>
+
+  return buildPulseData({
+    graph,
+    hourlyByAgent,
+    dates,
+    sources: inspectSources(),
+    tokscaleVersion: version,
+    tokscalePath: tokscaleBinary(),
+    warnings: cleanWarnings([graphRun.stderr, ...hourlyEntries.map((entry) => entry[2])]),
+    diagnostics: diagnosticsFrom(graph),
+    timings: {
+      graphMs,
+      hourlyMs,
+      totalMs: Date.now() - started
+    }
+  })
+}
+
 const cached = new Map<string, { at: number; snapshot: UsageSnapshot }>()
 const pending = new Map<string, Promise<UsageSnapshot>>()
+let cachedPulse: { at: number; data: PulseData } | null = null
+let pendingPulse: Promise<PulseData> | null = null
 
 function cacheKey(range: UsageRangeInput): string {
   return JSON.stringify(range)
@@ -285,31 +369,55 @@ async function usageFor(input: { range?: UsageRangeInput; refresh?: boolean }): 
   }
 }
 
+async function pulseFor(input: { refresh?: boolean }): Promise<PulseData> {
+  const now = Date.now()
+  if (!input.refresh && cachedPulse && now - cachedPulse.at < CACHE_TTL_MS) return cachedPulse.data
+  if (pendingPulse) return pendingPulse
+
+  pendingPulse = collectPulse()
+  try {
+    const data = await pendingPulse
+    cachedPulse = { at: Date.now(), data }
+    return data
+  } finally {
+    pendingPulse = null
+  }
+}
+
+function pulseWeekTotal(data: PulseData): number {
+  let total = 0
+  for (const agent of data.agents) {
+    for (const vector of data.daily[agent.id].slice(-7)) total += pulseVectorTotal(vector)
+  }
+  return total
+}
+
 function compactTokens(value: number): string {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-async function updateStatusBar(orca: OrcaWorkerApi, snapshot: UsageSnapshot): Promise<void> {
+async function updateStatusBar(orca: OrcaWorkerApi, data: PulseData): Promise<void> {
   await orca.host.call('statusBar.update', {
     id: 'agent-tokens',
-    text: `Tokens ${compactTokens(snapshot.overall.total)}`,
+    text: `Tokens ${compactTokens(pulseWeekTotal(data))}`,
     tone: 'accent',
-    tooltip: `本机 coding agent 的${snapshot.range.label} token 总量；点击重新读取`,
+    tooltip: '本机 coding agent 最近 7 天 token 总量；点击重新读取',
     visible: true
   })
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('usage.get', async (input) => usageFor(input ?? {}))
+  orca.panels.handle('usage.pulse', async (input) => pulseFor(input ?? {}))
 
   orca.commands.register('usage.refresh', async () => {
-    const snapshot = await usageFor({ range: { preset: 'week' }, refresh: true })
-    orca.panels.post('usage.changed', { snapshot })
+    const data = await pulseFor({ refresh: true })
+    orca.panels.post('usage.changed', { pulse: data })
     try {
-      await updateStatusBar(orca, snapshot)
+      await updateStatusBar(orca, data)
     } catch (error) {
       orca.log(`statusBar.update failed: ${(error as Error).message}`)
     }
-    return `已刷新：最近 7 天共 ${compactTokens(snapshot.overall.total)} tokens`
+    return `已刷新：最近 7 天共 ${compactTokens(pulseWeekTotal(data))} tokens`
   })
 }

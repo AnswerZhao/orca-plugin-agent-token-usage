@@ -93,6 +93,37 @@ export type UsageSnapshot = {
   }
 }
 
+export type PulseVector = [number, number, number, number, number, number]
+
+export type PulseAgent = {
+  id: AgentId
+  name: string
+  clients: readonly TokscaleClientId[]
+  source: SourceStatus
+  status: 'ok' | 'empty' | 'missing'
+  statusText: string
+}
+
+export type PulseData = {
+  version: 1
+  generatedAt: string
+  source: string
+  fields: readonly ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'messages']
+  tokscaleVersion: string
+  tokscalePath: string
+  agents: PulseAgent[]
+  dates: string[]
+  daily: Record<AgentId, PulseVector[]>
+  hourly: Record<AgentId, PulseVector[]>
+  warnings: string[]
+  diagnostics: string[]
+  timings: {
+    graphMs?: number
+    hourlyMs?: number
+    totalMs: number
+  }
+}
+
 export const AGENTS: readonly { id: AgentId; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude Code' },
@@ -348,6 +379,132 @@ export function buildSnapshot(options: {
     days,
     weeks,
     projects: [...projectMap.values()].sort((a, b) => b.counts.total - a.counts.total),
+    warnings: options.warnings,
+    diagnostics: options.diagnostics,
+    timings: options.timings
+  }
+}
+
+export function zeroPulseVector(): PulseVector {
+  return [0, 0, 0, 0, 0, 0]
+}
+
+export function addPulseVector(target: PulseVector, source: Partial<TokenCounts>): PulseVector {
+  target[0] += numberOrZero(source.input)
+  target[1] += numberOrZero(source.output)
+  target[2] += numberOrZero(source.cacheRead)
+  target[3] += numberOrZero(source.cacheWrite)
+  target[4] += numberOrZero(source.reasoning)
+  target[5] += numberOrZero(source.messages)
+  return target
+}
+
+export function pulseVectorTotal(vector: PulseVector): number {
+  return vector[0] + vector[1] + vector[2] + vector[3] + vector[4]
+}
+
+function pulseVectors(length: number): PulseVector[] {
+  return Array.from({ length }, () => zeroPulseVector())
+}
+
+function parseHourIndex(value: unknown): number | null {
+  if (typeof value !== 'string') return null
+  const match = value.match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}):/)
+  if (!match) return null
+  const hour = Number(match[1])
+  return hour >= 0 && hour < 24 ? hour : null
+}
+
+export function buildPulseData(options: {
+  graph: unknown
+  hourlyByAgent: Record<AgentId, unknown>
+  dates: string[]
+  sources: Record<AgentId, SourceStatus>
+  tokscaleVersion: string
+  tokscalePath: string
+  warnings: string[]
+  diagnostics: string[]
+  generatedAt?: string
+  timings: PulseData['timings']
+}): PulseData {
+  const dateIndex = new Map(options.dates.map((date, index) => [date, index]))
+  const daily = Object.fromEntries(
+    AGENTS.map((agent) => [agent.id, pulseVectors(options.dates.length)])
+  ) as Record<AgentId, PulseVector[]>
+  const hourly = Object.fromEntries(
+    AGENTS.map((agent) => [agent.id, pulseVectors(24)])
+  ) as Record<AgentId, PulseVector[]>
+
+  const graph = objectRecord(options.graph)
+  for (const contributionValue of arrayValue(graph.contributions)) {
+    const contribution = objectRecord(contributionValue)
+    const index = dateIndex.get(textOr(contribution.date, ''))
+    if (index === undefined) continue
+    for (const rowValue of arrayValue(contribution.clients)) {
+      const row = objectRecord(rowValue)
+      const client = row.client
+      if (typeof client !== 'string') continue
+      const agentId = agentForClient(client)
+      if (!agentId) continue
+      const tokens = objectRecord(row.tokens)
+      addPulseVector(daily[agentId][index], {
+        input: numberOrZero(tokens.input),
+        output: numberOrZero(tokens.output),
+        cacheRead: numberOrZero(tokens.cacheRead),
+        cacheWrite: numberOrZero(tokens.cacheWrite),
+        reasoning: numberOrZero(tokens.reasoning),
+        messages: numberOrZero(row.messages)
+      })
+    }
+  }
+
+  for (const agent of AGENTS) {
+    const hourlyReport = objectRecord(options.hourlyByAgent[agent.id])
+    for (const entryValue of arrayValue(hourlyReport.entries)) {
+      const entry = objectRecord(entryValue)
+      const hour = parseHourIndex(entry.hour)
+      if (hour === null) continue
+      addPulseVector(hourly[agent.id][hour], {
+        input: numberOrZero(entry.input),
+        output: numberOrZero(entry.output),
+        cacheRead: numberOrZero(entry.cacheRead),
+        cacheWrite: numberOrZero(entry.cacheWrite),
+        reasoning: numberOrZero(entry.reasoning),
+        messages: numberOrZero(entry.messageCount)
+      })
+    }
+  }
+
+  const agents = AGENTS.map((agent) => {
+    const source = options.sources[agent.id]
+    const total = daily[agent.id].reduce((sum, vector) => sum + pulseVectorTotal(vector), 0)
+    const status = !source.exists ? 'missing' : total === 0 ? 'empty' : 'ok'
+    const statusText = !source.exists
+      ? `未找到本地数据：${source.detail}`
+      : total === 0
+        ? '本地数据源存在，但近 60 天没有 tokscale 已记录的 token。'
+        : source.detail
+    return {
+      id: agent.id,
+      name: agent.label,
+      clients: AGENT_CLIENTS[agent.id],
+      source,
+      status,
+      statusText
+    } satisfies PulseAgent
+  })
+
+  return {
+    version: 1,
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    source: `tokscale graph --since ${options.dates[0] ?? ''} --offline; tokscale hourly --today --json -c <logical-agent clients> --offline`,
+    fields: ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'messages'],
+    tokscaleVersion: options.tokscaleVersion,
+    tokscalePath: options.tokscalePath,
+    agents,
+    dates: options.dates,
+    daily,
+    hourly,
     warnings: options.warnings,
     diagnostics: options.diagnostics,
     timings: options.timings

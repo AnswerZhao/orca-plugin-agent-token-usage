@@ -1,17 +1,22 @@
-import type { UsageRangeInput, UsageSnapshot } from './usage.ts'
+import type { PulseData, UsageRangeInput, UsageSnapshot } from './usage.ts'
 
 export {}
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Reads (and optionally refreshes) the local tokscale snapshot. */
+    /** Reads (and optionally refreshes) the local tokscale snapshot used for comparison. */
     'usage.get': {
       input: { range?: UsageRangeInput; refresh?: boolean }
       output: UsageSnapshot
     }
+    /** Reads (and optionally refreshes) the 60-day Pulse dashboard data. */
+    'usage.pulse': {
+      input: { refresh?: boolean }
+      output: PulseData
+    }
   }
   interface PluginPanelEvents {
     /** Posted after the status-bar refresh command finishes. */
-    'usage.changed': { snapshot: UsageSnapshot }
+    'usage.changed': { pulse: PulseData }
   }
 }

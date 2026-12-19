@@ -1,15 +1,23 @@
 import { defineCheck } from 'orca/testing'
-import { fixtureSnapshot, missingSnapshot } from './fixture.ts'
+import { fixturePulse, missingPulse } from './fixture.ts'
 
 export default defineCheck({
-  populated: {
+  populatedDark: {
+    theme: 'dark',
     requests: {
-      'usage.get': () => fixtureSnapshot()
+      'usage.pulse': () => fixturePulse()
+    }
+  },
+  populatedLight: {
+    theme: 'light',
+    requests: {
+      'usage.pulse': () => fixturePulse()
     }
   },
   missingAntigravity: {
+    theme: 'dark',
     requests: {
-      'usage.get': () => missingSnapshot()
+      'usage.pulse': () => missingPulse()
     }
   }
 })

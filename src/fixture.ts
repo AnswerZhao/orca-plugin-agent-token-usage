@@ -1,9 +1,23 @@
 import {
-  buildSnapshot,
+  buildPulseData,
   type AgentId,
-  type SourceStatus,
-  type UsageSnapshot
+  type PulseData,
+  type PulseVector,
+  type SourceStatus
 } from './usage.ts'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function dateText(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function fixtureDates(days = 60): string[] {
+  const end = new Date()
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate())
+  start.setDate(start.getDate() - (days - 1))
+  return Array.from({ length: days }, (_, index) => dateText(new Date(start.getTime() + index * DAY_MS)))
+}
 
 function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}): Record<AgentId, SourceStatus> {
   const base: Record<AgentId, SourceStatus> = {
@@ -23,7 +37,7 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
         '/home/me/.gemini/antigravity/conversations',
         '/home/me/.gemini/antigravity-cli/conversations'
       ],
-      detail: 'tokscale clients: antigravity-extension + antigravity-cli；直接读取 2 个 IDE .db 和 3 个 CLI .db；同一报告内按 responseId 去重。'
+      detail: 'tokscale clients: antigravity-extension + antigravity-cli；直接读取 IDE 与 CLI .db；同一报告内按 responseId 去重。'
     },
     'devin-cli': {
       exists: true,
@@ -37,155 +51,90 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
   return base
 }
 
-export function fixtureSnapshot(): UsageSnapshot {
-  return buildSnapshot({
-    graph: {
-      contributions: [
-        {
-          date: '2026-12-18',
-          clients: [
-            {
-              client: 'codex',
-              modelId: 'gpt-6.3-astra',
-              providerId: 'openai',
-              tokens: { input: 1000, output: 200, cacheRead: 3000, cacheWrite: 0, reasoning: 30 },
-              messages: 4
-            },
-            {
-              client: 'claude',
-              modelId: 'claude-opus-5-5',
-              providerId: 'anthropic',
-              tokens: { input: 500, output: 100, cacheRead: 900, cacheWrite: 40, reasoning: 0 },
-              messages: 3
-            }
-          ]
-        },
-        {
-          date: '2026-12-19',
-          clients: [
-            {
-              client: 'antigravity-extension',
-              modelId: 'gemini-4-neon',
-              providerId: 'google',
-              tokens: { input: 700, output: 80, cacheRead: 1200, cacheWrite: 0, reasoning: 10 },
-              messages: 2
-            },
-            {
-              client: 'antigravity-cli',
-              modelId: 'gemini-4-hydrogen-tiered-high',
-              providerId: 'google',
-              tokens: { input: 5000, output: 400, cacheRead: 6000, cacheWrite: 200, reasoning: 50 },
-              messages: 7
-            },
-            {
-              client: 'devin-cli',
-              modelId: 'swe-2-1',
-              providerId: 'devin',
-              tokens: { input: 2000, output: 300, cacheRead: 5000, cacheWrite: 100, reasoning: 0 },
-              messages: 5
-            }
-          ]
-        }
-      ]
+function tokenRow(client: string, scale: number, cacheScale = 8) {
+  return {
+    client,
+    modelId: `${client}-model`,
+    providerId: 'fixture',
+    tokens: {
+      input: 1000 * scale,
+      output: 180 * scale,
+      cacheRead: 1000 * scale * cacheScale,
+      cacheWrite: 80 * scale,
+      reasoning: 30 * scale
     },
-    workspaceModels: {
-      entries: [
-        {
-          client: 'codex',
-          workspaceKey: '/repo/app',
-          workspaceLabel: 'app',
-          model: 'gpt-6.3-astra',
-          provider: 'openai',
-          input: 1000,
-          output: 200,
-          cacheRead: 3000,
-          cacheWrite: 0,
-          reasoning: 30,
-          messageCount: 4
-        },
-        {
-          client: 'claude',
-          workspaceKey: '/repo/app',
-          workspaceLabel: 'app',
-          model: 'claude-opus-5-5',
-          provider: 'anthropic',
-          input: 500,
-          output: 100,
-          cacheRead: 900,
-          cacheWrite: 40,
-          reasoning: 0,
-          messageCount: 3
-        },
-        {
-          client: 'antigravity-extension',
-          workspaceKey: '/repo/launcher',
-          workspaceLabel: 'launcher',
-          model: 'gemini-4-neon',
-          provider: 'google',
-          input: 700,
-          output: 80,
-          cacheRead: 1200,
-          cacheWrite: 0,
-          reasoning: 10,
-          messageCount: 2
-        },
-        {
-          client: 'antigravity-cli',
-          workspaceKey: '/repo/cliapp',
-          workspaceLabel: 'cliapp',
-          model: 'gemini-4-hydrogen-tiered-high',
-          provider: 'google',
-          input: 5000,
-          output: 400,
-          cacheRead: 6000,
-          cacheWrite: 200,
-          reasoning: 50,
-          messageCount: 7
-        },
-        {
-          client: 'devin-cli',
-          workspaceKey: '/repo/app',
-          workspaceLabel: 'app',
-          model: 'swe-2-1',
-          provider: 'devin',
-          input: 2000,
-          output: 300,
-          cacheRead: 5000,
-          cacheWrite: 100,
-          reasoning: 0,
-          messageCount: 5
-        }
-      ],
-      diagnostics: []
+    messages: 2 * scale
+  }
+}
+
+function hourlyReport(scale: number, hours: number[]) {
+  return {
+    entries: hours.map((hour) => ({
+      hour: `${fixtureDates().at(-1)} ${String(hour).padStart(2, '0')}:00`,
+      input: 500 * scale,
+      output: 90 * scale,
+      cacheRead: 3500 * scale,
+      cacheWrite: 30 * scale,
+      messageCount: scale
+    }))
+  }
+}
+
+export function fixturePulse(): PulseData {
+  const dates = fixtureDates()
+  const contributions = dates.map((date, index) => {
+    const active = index > 44
+    const recent = index > 52
+    return {
+      date,
+      clients: active
+        ? [
+            tokenRow('codex', 2 + (index % 5), 9),
+            ...(index % 3 ? [] : [tokenRow('claude', 1, 6)]),
+            tokenRow('antigravity-extension', recent ? 2 : 1, 10),
+            tokenRow('antigravity-cli', recent ? 5 : 3, 11),
+            tokenRow('devin-cli', 8 + (index % 4), 12)
+          ]
+        : []
+    }
+  })
+
+  return buildPulseData({
+    graph: { contributions },
+    hourlyByAgent: {
+      codex: hourlyReport(2, [8, 9, 10, 11, 13, 14]),
+      claude: hourlyReport(1, [10, 11]),
+      antigravity: hourlyReport(4, [9, 10, 11, 12, 13, 14, 15]),
+      'devin-cli': hourlyReport(8, [0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15])
     },
-    range: { preset: 'week', label: '最近 7 天' },
+    dates,
     sources: sources(),
     tokscaleVersion: '4.25.0',
     tokscalePath: '/opt/homebrew/bin/tokscale',
     warnings: [],
     diagnostics: [],
-    generatedAt: Date.now(),
-    timings: { graphMs: 10, workspaceMs: 12, totalMs: 30 }
+    generatedAt: new Date().toISOString(),
+    timings: { graphMs: 10, hourlyMs: 8, totalMs: 22 }
   })
 }
 
-export function missingSnapshot(): UsageSnapshot {
-  const snapshot = fixtureSnapshot()
-  return {
-    ...snapshot,
-    agents: snapshot.agents.map((agent) =>
-      agent.id === 'antigravity'
-        ? {
-            ...agent,
-            source: {
-              exists: false,
-              paths: agent.source.paths,
-              detail: 'tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
-            },
-            status: 'missing',
-            statusText: '未找到本地数据：tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
-          }
-        : agent
-    )
-  }
+export function missingPulse(): PulseData {
+  const data = fixturePulse()
+  data.daily.antigravity = data.daily.antigravity.map(() => [0, 0, 0, 0, 0, 0] as PulseVector)
+  data.hourly.antigravity = data.hourly.antigravity.map(() => [0, 0, 0, 0, 0, 0] as PulseVector)
+  data.agents = data.agents.map((agent) =>
+    agent.id === 'antigravity'
+      ? {
+          ...agent,
+          source: {
+            exists: false,
+            paths: agent.source.paths,
+            detail: 'tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
+          },
+          status: 'missing',
+          statusText: '未找到本地数据：tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
+        }
+      : agent
+  )
+  return data
 }

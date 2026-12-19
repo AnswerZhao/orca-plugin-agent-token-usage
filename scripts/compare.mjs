@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { collectUsage, tokscaleBinary } from '../src/worker.ts'
-import { TOKSCALE_CLIENTS } from '../src/usage.ts'
+import { collectPulse, collectUsage, tokscaleBinary } from '../src/worker.ts'
+import { agentForClient, AGENTS, TOKSCALE_CLIENTS } from '../src/usage.ts'
 
 const [since, until] = process.argv.slice(2)
 if (!since || !until) {
@@ -75,5 +75,57 @@ for (const client of Object.keys(plugin)) {
   }
 }
 
-console.log(JSON.stringify({ range: { since, until }, equal: differences.length === 0, plugin, tokscale, differences }, null, 2))
-process.exit(differences.length === 0 ? 0 : 1)
+const pulse = await collectPulse()
+const pulseCovered = since >= pulse.dates[0] && until <= pulse.dates.at(-1)
+const pulseLogical = {}
+const tokscaleLogical = {}
+for (const agent of AGENTS) {
+  pulseLogical[agent.id] = { ...empty(), total: 0 }
+  tokscaleLogical[agent.id] = { ...empty(), total: 0 }
+}
+if (pulseCovered) {
+  for (const agent of AGENTS) {
+    pulse.dates.forEach((date, index) => {
+      if (date < since || date > until) return
+      const vector = pulse.daily[agent.id][index]
+      add(pulseLogical[agent.id], {
+        input: vector[0],
+        output: vector[1],
+        cacheRead: vector[2],
+        cacheWrite: vector[3],
+        reasoning: vector[4]
+      })
+    })
+  }
+  for (const entry of models.entries || []) {
+    const agent = agentForClient(entry.client)
+    if (!agent || !tokscaleLogical[agent]) continue
+    add(tokscaleLogical[agent], entry)
+  }
+}
+const logicalDifferences = []
+if (pulseCovered) {
+  for (const agent of Object.keys(pulseLogical)) {
+    for (const key of [...keys, 'total']) {
+      if (pulseLogical[agent][key] !== tokscaleLogical[agent][key]) {
+        logicalDifferences.push({ agent, key, pulse: pulseLogical[agent][key], tokscale: tokscaleLogical[agent][key] })
+      }
+    }
+  }
+}
+
+const equal = differences.length === 0 && pulseCovered && logicalDifferences.length === 0
+console.log(JSON.stringify({
+  range: { since, until },
+  equal,
+  plugin,
+  tokscale,
+  differences,
+  pulseLogical: {
+    covered: pulseCovered,
+    plugin: pulseCovered ? pulseLogical : null,
+    tokscale: pulseCovered ? tokscaleLogical : null,
+    differences: logicalDifferences
+  }
+}, null, 2))
+process.exit(equal ? 0 : 1)

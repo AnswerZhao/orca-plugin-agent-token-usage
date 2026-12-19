@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledger · Agent Token Usage</title>
+<style>
+/* 宿主主题变量替身。移植到 html 面板时删掉这一段：Orca 会注入真实的 --orca-* 并在 <html> 上加 dark / light 类。 */
+html.dark{--orca-background:#0c0c0d;--orca-foreground:#e7e7e9;--orca-card:#131315;--orca-card-foreground:#e7e7e9;--orca-popover:#1a1a1d;--orca-popover-foreground:#ededef;--orca-muted:#1d1d20;--orca-muted-foreground:#8c8c95;--orca-accent:#232327;--orca-accent-foreground:#f2f2f3;--orca-primary:#e7e7e9;--orca-primary-foreground:#0c0c0d;--orca-border:#27272b;--orca-input:#303035;--orca-ring:#6d9cf0;--orca-radius:8px}
+html.light{--orca-background:#ffffff;--orca-foreground:#18181b;--orca-card:#fafafa;--orca-card-foreground:#18181b;--orca-popover:#ffffff;--orca-popover-foreground:#18181b;--orca-muted:#f1f1f3;--orca-muted-foreground:#6b6b74;--orca-accent:#ececef;--orca-accent-foreground:#18181b;--orca-primary:#18181b;--orca-primary-foreground:#fafafa;--orca-border:#e4e4e7;--orca-input:#d9d9de;--orca-ring:#3a6fd6;--orca-radius:8px}
+html{--orca-font-sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;--orca-font-mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+
+/* 插件自有变量 */
+html.dark{color-scheme:dark;--c-codex:#3fb8a5;--c-claude:#e0875a;--c-antigravity:#6f9df0;--c-devin:#b08ee0;--c-all:#b8b8bf;--empty:#19191c}
+html.light{color-scheme:light;--c-codex:#14917f;--c-claude:#c9622f;--c-antigravity:#3a6fd6;--c-devin:#8657c2;--c-all:#27272a;--empty:#f0f0f2}
+:root{--fg:var(--orca-foreground);--dim:var(--orca-muted-foreground);--line:var(--orca-border);--r:var(--orca-radius);--base:var(--c-all);--cell:30px}
+
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--orca-background);color:var(--fg);font:13px/1.45 var(--orca-font-sans);-webkit-font-smoothing:antialiased}
+body{padding:14px 14px 18px;min-width:300px}
+.num{font-family:var(--orca-font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible{outline:2px solid var(--orca-ring);outline-offset:1px}
+.cap{font-family:var(--orca-font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.title{font-size:13px;font-weight:600}
+.seg{display:inline-flex;padding:2px;border-radius:calc(var(--r) - 1px);background:var(--orca-muted);border:1px solid var(--line)}
+.seg button{padding:2px 9px;border-radius:calc(var(--r) - 3px);color:var(--dim);font-size:12px;line-height:18px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--orca-card);color:var(--fg);box-shadow:0 0 0 1px var(--line),0 1px 2px rgb(0 0 0 / .12)}
+
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:12px;border:1px solid var(--line);font-size:11.5px;color:var(--dim);white-space:nowrap}
+.chip i{width:7px;height:7px;border-radius:50%}
+.chip[aria-pressed=true]{color:var(--fg);border-color:var(--fg);background:var(--orca-accent)}
+
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:8px}
+.head .big{font-size:26px;line-height:1.05;font-weight:500;letter-spacing:-.03em}
+.head .big small{font-size:13px;color:var(--dim);margin-left:2px;letter-spacing:0}
+.head .sub{font-size:11.5px;color:var(--dim);margin-top:3px}
+
+.ledger{display:grid;grid-template-columns:38px repeat(7,minmax(0,var(--cell))) minmax(64px,1fr);gap:3px;align-items:center;margin-top:6px}
+.ledger .dow{font-size:10px;color:var(--dim);text-align:center;font-family:var(--orca-font-mono);padding-bottom:2px}
+.ledger .wk{font-size:10.5px;color:var(--dim);font-family:var(--orca-font-mono);white-space:nowrap}
+.ledger .wk.m{color:var(--fg)}
+.cell{position:relative;aspect-ratio:1;border-radius:4px;background:var(--empty);overflow:hidden;transition:transform .08s}
+.cell[data-l="1"]{background:color-mix(in oklab,var(--base) 15%,var(--empty))}
+.cell[data-l="2"]{background:color-mix(in oklab,var(--base) 32%,var(--empty))}
+.cell[data-l="3"]{background:color-mix(in oklab,var(--base) 52%,var(--empty))}
+.cell[data-l="4"]{background:color-mix(in oklab,var(--base) 76%,var(--empty))}
+.cell.future{background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:.5;cursor:default}
+.cell.today{box-shadow:0 0 0 1.5px var(--orca-background),0 0 0 2.5px var(--fg)}
+.cell.sel{box-shadow:0 0 0 1.5px var(--orca-background),0 0 0 3px var(--orca-ring)}
+.cell:not(.future):hover{transform:scale(1.08);z-index:1}
+.cell .st{position:absolute;left:0;right:0;bottom:0;height:3px;display:flex}
+.cell .st span{height:100%}
+.cell .pk{position:absolute;top:2px;right:3px;width:4px;height:4px;border-radius:50%;background:var(--orca-background)}
+.wtot{display:flex;align-items:center;gap:6px;min-width:0;padding-left:6px}
+.wtot .bar{flex:1;height:4px;border-radius:2px;background:var(--orca-muted);overflow:hidden;min-width:14px}
+.wtot .bar div{height:100%;background:var(--base);opacity:.7}
+.wtot .v{font-size:11px;color:var(--dim);min-width:38px;text-align:right}
+.ledger .tl{font-size:10px;color:var(--dim);text-align:right;font-family:var(--orca-font-mono);padding-bottom:2px}
+
+.scale{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:11px;color:var(--dim);flex-wrap:wrap}
+.scale .sw{display:flex;align-items:center;gap:3px}
+.scale .sw .cell{width:11px;border-radius:2px}
+.scale .sw .cell:hover{transform:none}
+
+.calls{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:16px 0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.calls>div{padding:10px 8px 9px 0;min-width:0}
+.calls>div+div{padding-left:10px;border-left:1px solid var(--line)}
+.calls b{display:block;font-size:18px;font-weight:500;letter-spacing:-.02em;margin:3px 0 1px;white-space:nowrap}
+.calls b small{font-size:11px;color:var(--dim);font-weight:400;margin-left:2px}
+.calls span.s{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+
+section{margin-top:18px}
+section h2{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-weight:400}
+.day{border:1px solid var(--line);border-radius:var(--r);background:var(--orca-card);padding:11px 12px}
+.day .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.day .top b{font-weight:600;font-size:12.5px}
+.day .top .num{font-size:15px}
+.arow{display:grid;grid-template-columns:86px minmax(0,1fr) 52px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.arow .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arow .n i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:6px}
+.arow .tr{height:6px;border-radius:3px;background:var(--orca-muted);overflow:hidden;display:flex}
+.arow .tr .f{height:100%}
+.arow .tr .c{height:100%;opacity:.28}
+.arow .v{text-align:right}
+.arow.z{color:var(--dim)}
+.day .foot{display:flex;justify-content:space-between;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);font-size:11px;color:var(--dim)}
+
+ol.models{list-style:none;padding:0;counter-reset:m}
+ol.models li{display:grid;grid-template-columns:18px minmax(0,1fr) 56px;column-gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);counter-increment:m}
+ol.models li:last-child{border-bottom:0}
+ol.models li::before{content:counter(m);font-family:var(--orca-font-mono);font-size:11px;color:var(--dim)}
+ol.models .mn{font-family:var(--orca-font-mono);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.models .mn i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px}
+ol.models .v{text-align:right;font-size:12px}
+ol.models .mb{grid-column:2/4;height:2px;margin-top:4px;background:var(--orca-muted);border-radius:1px;overflow:hidden}
+ol.models .mb div{height:100%;background:var(--fg);opacity:.45}
+footer{margin-top:16px;font-size:11px;color:var(--dim)}
+
+#tip{position:fixed;z-index:9;pointer-events:none;min-width:150px;max-width:220px;padding:8px 10px;border-radius:var(--r);background:var(--orca-popover);color:var(--orca-popover-foreground);border:1px solid var(--line);box-shadow:0 6px 24px rgb(0 0 0 / .22);font-size:11.5px;opacity:0;transition:opacity .08s}
+#tip.on{opacity:1}
+#tip .h{font-weight:600;margin-bottom:4px}
+#tip .r{display:flex;justify-content:space-between;gap:12px;line-height:1.6}
+#tip .r span:first-child{color:var(--dim)}
+#tip i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px}
+
+.ledger>*{animation:in .3s ease both}
+@keyframes in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ledger>*{animation:none}.cell{transition:none}}
+@media (max-width:350px){.ledger{grid-template-columns:32px repeat(7,minmax(0,var(--cell))) minmax(52px,1fr);gap:2px}.wtot .bar{display:none}.calls b{font-size:16px}.arow{grid-template-columns:76px minmax(0,1fr) 48px}}
+@media (min-width:500px){:root{--cell:34px}}
+</style>
+</head>
+<body>
+<header><div class="title">Token 日历</div>
+  <div class="seg" id="weeks" role="group" aria-label="周数"><button data-w="8">8 周</button><button data-w="12" aria-pressed="true">12 周</button></div>
+</header>
+<div class="chips" id="chips" role="group" aria-label="按 Agent 筛选"></div>
+
+<div class="head">
+  <div><div class="big num" id="big"></div><div class="sub" id="bigsub"></div></div>
+  <div class="seg" id="metric" role="group" aria-label="口径"><button data-m="fresh" aria-pressed="true">新鲜</button><button data-m="all">含缓存</button></div>
+</div>
+
+<div class="ledger" id="ledger"></div>
+<div class="scale"><span id="scaleNote"></span><span class="sw">少 <span class="cell" data-l="0"></span><span class="cell" data-l="1"></span><span class="cell" data-l="2"></span><span class="cell" data-l="3"></span><span class="cell" data-l="4"></span> 多</span></div>
+
+<div class="calls" id="calls"></div>
+
+<section>
+  <h2><span class="cap">当日明细</span><span class="cap" id="dayHint">点格子切换</span></h2>
+  <div class="day" id="day"></div>
+</section>
+
+<section>
+  <h2><span class="cap">常用模型</span><span class="cap" id="modelNote"></span></h2>
+  <ol class="models" id="models"></ol>
+</section>
+<footer>数据来自本机 tokscale，仅统计 token，不含费用。</footer>
+<div id="tip"></div>
+
+<script>
+const D = __DATA__;
+const AG = D.agents, N = D.dates.length;
+const S = { weeks: 12, agent: "all", metric: "fresh", sel: N - 1 };
+const $ = s => document.querySelector(s);
+
+const setTheme = t => document.documentElement.className = t;
+setTheme(new URLSearchParams(location.search).get("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+addEventListener("message", e => e.data && e.data.theme && setTheme(e.data.theme));
+
+const fresh = v => v[0] + v[1] + v[3] + v[4];
+const total = v => fresh(v) + v[2];
+const val = v => S.metric === "all" ? total(v) : fresh(v);
+const hit = v => { const d = v[2] + v[0] + v[3]; return d ? v[2] / d : 0; };
+const color = id => `var(--c-${id})`;
+const ids = () => S.agent === "all" ? AG.map(a => a.id) : [S.agent];
+function fmt(n) {
+  if (n >= 1e9) return [(n / 1e9).toFixed(2), "B"];
+  if (n >= 1e6) return [(n / 1e6).toFixed(n >= 1e8 ? 0 : 1), "M"];
+  if (n >= 1e3) return [(n / 1e3).toFixed(n >= 1e5 ? 0 : 1), "K"];
+  return [String(Math.round(n)), ""];
+}
+const f = n => fmt(n).join("");
+const fs = n => { const [a, b] = fmt(n); return `${a}<small>${b}</small>`; };
+const DOW = "一二三四五六日";
+const dt = i => new Date(D.dates[i] + "T00:00");
+const md = i => { const d = dt(i); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+const dayVal = i => ids().reduce((s, id) => s + val(D.daily[id][i]), 0);
+const daySum = i => ids().reduce((s, id) => { const v = D.daily[id][i]; return s.map((x, k) => x + v[k]); }, [0, 0, 0, 0, 0, 0]);
+
+function layout() {
+  const last = dt(N - 1), lastDow = (last.getDay() + 6) % 7;
+  const cells = S.weeks * 7, start = N - 1 - lastDow - (S.weeks - 1) * 7;
+  return { start, cells, lastDow };
+}
+
+function levels(vals) {
+  const nz = vals.filter(v => v > 0).sort((a, b) => a - b);
+  const q = [.25, .5, .75].map(p => nz[Math.floor(p * (nz.length - 1))]);
+  return v => v <= 0 ? 0 : 1 + q.filter(t => v > t).length;
+}
+
+function render() {
+  document.documentElement.style.setProperty("--base", S.agent === "all" ? "var(--c-all)" : color(S.agent));
+  const { start, cells } = layout();
+  const idx = Array.from({ length: cells }, (_, k) => start + k);
+  const inWin = idx.filter(i => i >= 0 && i < N);
+  const vals = inWin.map(dayVal);
+  const lv = levels(vals);
+  const peakI = inWin[vals.indexOf(Math.max(...vals))];
+  const weekTot = [];
+  for (let w = 0; w < S.weeks; w++) weekTot.push(idx.slice(w * 7, w * 7 + 7).filter(i => i >= 0 && i < N).reduce((s, i) => s + dayVal(i), 0));
+  const wMax = Math.max(...weekTot, 1);
+
+  let h = `<span></span>${[...DOW].map(d => `<span class="dow">${d}</span>`).join("")}<span class="tl">周合计</span>`;
+  let prevMonth = -1;
+  for (let w = 0; w < S.weeks; w++) {
+    const mon = idx[w * 7], d = new Date(dt(N - 1)); d.setDate(d.getDate() - (N - 1 - mon));
+    const newM = d.getMonth() !== prevMonth; prevMonth = d.getMonth();
+    h += `<span class="wk ${newM ? "m" : ""}">${newM ? `${d.getMonth() + 1}月` : ""}${d.getDate()}</span>`;
+    for (let k = 0; k < 7; k++) {
+      const i = idx[w * 7 + k];
+      if (i >= N || i < 0) { h += `<span class="cell future"></span>`; continue; }
+      const v = dayVal(i), l = lv(v);
+      let stripe = "";
+      if (S.agent === "all" && v > 0) stripe = `<span class="st">${AG.map(a => { const x = val(D.daily[a.id][i]); return x > 0 ? `<span style="width:${x / v * 100}%;background:${color(a.id)}"></span>` : ""; }).join("")}</span>`;
+      h += `<button class="cell ${i === N - 1 ? "today" : ""} ${i === S.sel ? "sel" : ""}" data-i="${i}" data-l="${l}" aria-label="${md(i)} ${f(v)}">${stripe}${i === peakI ? '<span class="pk"></span>' : ""}</button>`;
+    }
+    h += `<span class="wtot"><span class="bar"><div style="width:${weekTot[w] / wMax * 100}%"></div></span><span class="v num">${weekTot[w] ? f(weekTot[w]) : "—"}</span></span>`;
+  }
+  $("#ledger").innerHTML = h;
+  $("#ledger").querySelectorAll("button.cell").forEach(c => {
+    c.addEventListener("pointerenter", () => showTip(+c.dataset.i));
+    c.addEventListener("pointermove", moveTip);
+    c.addEventListener("pointerleave", hideTip);
+    c.addEventListener("click", () => { S.sel = +c.dataset.i; render(); });
+  });
+
+  const sum = vals.reduce((a, b) => a + b, 0), active = vals.filter(v => v > 0).length;
+  const name = S.agent === "all" ? "全部 Agent" : AG.find(a => a.id === S.agent).name;
+  $("#big").innerHTML = fs(sum);
+  $("#bigsub").textContent = `${name} · 近 ${S.weeks} 周${S.metric === "all" ? "全部" : "新鲜"} token`;
+  $("#scaleNote").textContent = S.agent === "all" ? "底部色条 = 各 Agent 占比 · 色阶按四分位" : "色阶按四分位，再点一次取消筛选";
+
+  let cur = 0, j = N - 1; if (dayVal(j) === 0) j--;
+  while (j >= 0 && dayVal(j) > 0) { cur++; j--; }
+  let best = 0, run = 0; for (const v of vals) { run = v > 0 ? run + 1 : 0; best = Math.max(best, run); }
+  $("#calls").innerHTML = `
+    <div><span class="cap">连续活跃</span><b class="num">${cur}<small>天</small></b><span class="s">窗口内最长 ${best} 天</span></div>
+    <div><span class="cap">峰值日</span><b class="num">${fs(Math.max(...vals))}</b><span class="s">${peakI != null ? `${md(peakI)} 周${DOW[(dt(peakI).getDay() + 6) % 7]}` : "—"}</span></div>
+    <div><span class="cap">活跃日均</span><b class="num">${fs(active ? sum / active : 0)}</b><span class="s">${active}/${inWin.length} 天有记录</span></div>`;
+
+  renderDay();
+  renderModels();
+  document.querySelectorAll("#weeks button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.w === S.weeks));
+  document.querySelectorAll("#metric button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === S.metric));
+  document.querySelectorAll("#chips button").forEach(b => b.setAttribute("aria-pressed", b.dataset.a === S.agent));
+}
+
+function renderDay() {
+  const i = S.sel, all = AG.map(a => ({ ...a, v: D.daily[a.id][i] }));
+  const shown = S.agent === "all" ? all : all.filter(a => a.id === S.agent);
+  const max = Math.max(...shown.map(a => total(a.v)), 1);
+  const s = daySum(i);
+  $("#day").innerHTML = `
+    <div class="top"><b>${md(i)} 周${DOW[(dt(i).getDay() + 6) % 7]}${i === N - 1 ? " · 今天" : ""}</b><span class="num">${f(val(s))}</span></div>
+    ${shown.map(a => { const fr = fresh(a.v), t = total(a.v); return `<div class="arow ${t ? "" : "z"}"><span class="n"><i style="background:${color(a.id)}"></i>${a.name}</span>
+      <span class="tr"><span class="f" style="width:${fr / max * 100}%;background:${color(a.id)}"></span><span class="c" style="width:${a.v[2] / max * 100}%;background:${color(a.id)}"></span></span>
+      <span class="v num">${t ? f(val(a.v)) : "—"}</span></div>`; }).join("")}
+    <div class="foot"><span>实色 = 新鲜，浅色 = 缓存读取</span><span>命中 <span class="num">${(hit(s) * 100).toFixed(1)}%</span> · <span class="num">${s[5].toLocaleString("zh-CN")}</span> 条</span></div>`;
+}
+
+function renderModels() {
+  const key = S.weeks === 8 ? "56d" : "84d", rows = [];
+  for (const id of ids()) for (const r of D.models[key][id]) rows.push({ id, m: r[0], v: S.metric === "all" ? r[1] + r[2] + r[3] + r[4] + r[5] : r[1] + r[2] + r[4] + r[5] });
+  rows.sort((a, b) => b.v - a.v);
+  const top = rows.slice(0, 5), max = top[0]?.v || 1;
+  $("#models").innerHTML = top.map(r => `<li><span class="mn" title="${r.m}"><i style="background:${color(r.id)}"></i>${r.m}</span><span class="v num">${f(r.v)}</span><span class="mb"><div style="width:${r.v / max * 100}%"></div></span></li>`).join("") || `<li><span class="mn">无记录</span></li>`;
+  $("#modelNote").textContent = `近 ${S.weeks} 周 · ${S.metric === "all" ? "含缓存" : "新鲜"}`;
+}
+
+const tip = $("#tip");
+function showTip(i) {
+  const s = daySum(i);
+  const rows = (S.agent === "all" ? AG : AG.filter(a => a.id === S.agent)).map(a => { const v = val(D.daily[a.id][i]); return v ? `<div class="r"><span><i style="background:${color(a.id)}"></i>${a.name}</span><span class="num">${f(v)}</span></div>` : ""; }).join("");
+  tip.innerHTML = `<div class="h">${md(i)} 周${DOW[(dt(i).getDay() + 6) % 7]}</div>${rows || '<div class="r"><span>无记录</span></div>'}${total(s) ? `<div class="r"><span>缓存命中</span><span class="num">${(hit(s) * 100).toFixed(1)}%</span></div>` : ""}`;
+  tip.classList.add("on");
+}
+function moveTip(e) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 12, y = e.clientY + 14;
+  if (x + w > innerWidth - 6) x = Math.max(6, e.clientX - w - 12);
+  if (y + h > innerHeight - 6) y = e.clientY - h - 12;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+
+$("#chips").innerHTML = AG.map(a => `<button class="chip" data-a="${a.id}"><i style="background:${color(a.id)}"></i>${a.name}</button>`).join("");
+$("#chips").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.a; if (a) { S.agent = S.agent === a ? "all" : a; render(); } });
+$("#weeks").addEventListener("click", e => { const w = e.target.closest("button")?.dataset.w; if (w) { S.weeks = +w; render(); } });
+$("#metric").addEventListener("click", e => { const m = e.target.closest("button")?.dataset.m; if (m) { S.metric = m; render(); } });
+render();
+</script>
+</body>
+</html>

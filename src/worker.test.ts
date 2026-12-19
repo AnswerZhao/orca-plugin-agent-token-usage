@@ -1,5 +1,7 @@
 import { assert, mountWorker, test } from 'orca/testing'
-import { buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
+import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
+import { fixturePulse, missingPulse } from './fixture.ts'
+import { pulseDates } from './worker.ts'
 import * as main from './worker'
 
 test('uses model rows for totals and graph rows for periods', () => {
@@ -167,4 +169,77 @@ test('empty counts are zeroed', () => {
     total: 0,
     messages: 0
   })
+})
+
+
+test('builds 60-day Pulse daily series and today hourly series per logical agent', () => {
+  const dates = ['2026-12-18', '2026-12-19']
+  const pulse = buildPulseData({
+    graph: {
+      contributions: [
+        {
+          date: '2026-12-19',
+          clients: [
+            {
+              client: 'antigravity-extension',
+              tokens: { input: 10, output: 2, cacheRead: 20, cacheWrite: 1, reasoning: 1 },
+              messages: 2
+            },
+            {
+              client: 'antigravity-cli',
+              tokens: { input: 30, output: 4, cacheRead: 40, cacheWrite: 3, reasoning: 2 },
+              messages: 3
+            }
+          ]
+        }
+      ]
+    },
+    hourlyByAgent: {
+      codex: { entries: [] },
+      claude: { entries: [] },
+      antigravity: {
+        entries: [
+          { hour: '2026-12-19 09:00', input: 5, output: 1, cacheRead: 8, cacheWrite: 2, messageCount: 1 }
+        ]
+      },
+      'devin-cli': { entries: [] }
+    },
+    dates,
+    sources: {
+      codex: { exists: true, paths: [], detail: 'ok' },
+      claude: { exists: true, paths: [], detail: 'ok' },
+      antigravity: { exists: true, paths: [], detail: 'ok' },
+      'devin-cli': { exists: true, paths: [], detail: 'ok' }
+    },
+    tokscaleVersion: '4.25.0',
+    tokscalePath: '/opt/homebrew/bin/tokscale',
+    warnings: [],
+    diagnostics: [],
+    generatedAt: '2026-12-19T07:00:00.000Z',
+    timings: { totalMs: 1 }
+  })
+
+  assert.deepEqual(pulse.daily.antigravity[0], [0, 0, 0, 0, 0, 0])
+  assert.deepEqual(pulse.daily.antigravity[1], [40, 6, 60, 4, 3, 5])
+  assert.deepEqual(pulse.hourly.antigravity[9], [5, 1, 8, 2, 0, 1])
+  assert.equal(pulse.hourly.antigravity.length, 24)
+  assert.equal(pulse.agents.length, 4)
+})
+
+test('pulse fixtures cover all four agents and preserve honest missing state', () => {
+  const pulse = fixturePulse()
+  assert.equal(pulse.dates.length, 60)
+  assert.deepEqual(pulse.agents.map((agent) => agent.id), ['codex', 'claude', 'antigravity', 'devin-cli'])
+  assert.ok(pulse.daily.antigravity.some((vector) => vector[0] > 0))
+  const missing = missingPulse()
+  const antigravity = missing.agents.find((agent) => agent.id === 'antigravity')
+  assert.equal(antigravity?.status, 'missing')
+  assert.match(antigravity?.statusText ?? '', /未找到本地数据/)
+})
+
+test('pulse date helper returns sixty consecutive local dates ending today', () => {
+  const dates = pulseDates(new Date(2026, 11, 19, 15, 30), 60)
+  assert.equal(dates.length, 60)
+  assert.equal(dates[0], '2026-10-21')
+  assert.equal(dates.at(-1), '2026-12-19')
 })
