@@ -88,7 +88,8 @@ section h2 span{font-weight:400;color:var(--dim);font-size:11px}
 .kv dt{color:var(--dim)}
 .kv dd{text-align:right}
 .note{grid-column:1/-1;font-size:11px;color:var(--dim);border-top:1px dashed var(--line);padding-top:8px}
-footer{margin-top:18px;font-size:11px;color:var(--dim)}
+.bottom-note{margin-top:14px;font-size:11px;color:var(--dim);line-height:1.5}
+footer{margin-top:10px;font-size:11px;color:var(--dim)}
 
 #tip{position:fixed;z-index:9;pointer-events:none;min-width:150px;max-width:220px;padding:8px 10px;border-radius:var(--r);background:var(--orca-popover);color:var(--orca-popover-foreground);border:1px solid var(--line);box-shadow:0 6px 24px rgb(0 0 0 / .22);font-size:11.5px;opacity:0;transition:opacity .08s}
 #tip.on{opacity:1}
@@ -135,6 +136,7 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
   <div class="cache" id="cachebox"></div>
 </section>
 
+<div class="bottom-note" id="dataNotes" hidden></div>
 <footer id="foot"></footer>
 </div>
 <div id="tip"></div>
@@ -270,7 +272,7 @@ function renderShare(cur) {
           ? "此范围只有缓存读取；打开“含缓存读取”后计入。"
           : "此时间范围没有记录。"
         : "";
-    const lines = [...(reason ? [reason] : []), ...(a.notes || [])];
+    const lines = reason ? [reason] : [];
     return `<li class="${z ? "zero" : ""}" data-id="${a.id}">
       <span class="name"><i class="dot" style="background:${color(a.id)}"></i>${esc(a.name)}${lines.map(line => `<span class="why">${esc(line)}</span>`).join("")}</span>
       <span class="val num">${z ? "—" : f(a.v)}</span>
@@ -297,7 +299,7 @@ function renderCache(cur) {
       <dt>缓存写入</dt><dd class="num">${f(t[3])}</dd>
       <dt>输出 / 推理</dt><dd class="num">${f(t[1])} / ${f(t[4])}</dd>
     </dl>
-    <div class="note">命中率 = 缓存读取 ÷（缓存读取 + 新输入 + 缓存写入）。缓存读取通常占总量九成，所以默认只画新鲜 token。</div>`;
+    <div class="note">命中率 = 缓存读取 ÷（缓存读取 + 新输入 + 缓存写入）。</div>`;
 }
 
 const tip = $("#tip");
@@ -344,8 +346,13 @@ function setData(data) {
   $("#state").hidden = true;
   const gen = new Date(D.generatedAt);
   $("#stamp").textContent = `更新于 ${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
-  const generalNotes = D.generalNotes || [];
-  $("#foot").textContent = `仅统计 token，不含费用。${generalNotes.length ? ` ${generalNotes.join("；")}` : ""}`;
+  const dataNotes = [
+    ...AG.flatMap(a => (a.notes || []).map(note => `${a.name}：${note}`)),
+    ...(D.generalNotes || [])
+  ];
+  $("#dataNotes").hidden = dataNotes.length === 0;
+  $("#dataNotes").textContent = dataNotes.join("；");
+  $("#foot").textContent = "仅统计 token，不含费用。";
   $("#foot").removeAttribute("title");
   $("#refresh").disabled = false;
   $("#refresh").textContent = "刷新";
