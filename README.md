@@ -1,8 +1,19 @@
-# Agent Token Usage
+# Agent Token Usage for Orca
 
-一个只在本机运行的 Orca 插件，用 [tokscale](https://github.com/junhoyeo/tokscale) 汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity 和 Devin CLI。面板采用 `prototypes/` 里的 **Pulse** 设计，以 html panel（`"ui": "html"`）运行；Antigravity 是一行，合并 IDE 与 CLI 等多个 tokscale client，不提供按 client 拆分的 token 数字。插件只统计 token，不估算价格，也不展示 cost；读取时始终给 tokscale 加 `--offline`，不使用 login、submit、leaderboard 等会上传数据的功能。
+> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity and the local Devin CLI. It uses the [tokscale](https://github.com/junhoyeo/tokscale) CLI in offline mode, counts tokens only and never estimates cost. The panel UI is currently Chinese. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
 
-## 面板内容
+一个只在本机运行的 Orca 插件，用 [tokscale](https://github.com/junhoyeo/tokscale) 汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity 和 Devin CLI。插件只统计 token，不估算价格，也不展示 cost；读取时始终给 tokscale 加 `--offline`，不使用 login、submit、leaderboard 等会上传数据的功能。
+
+<p>
+  <img src="docs/screenshots/panel-dark.png" alt="Agent Token Usage panel in Orca dark theme" width="49%">
+  <img src="docs/screenshots/panel-light.png" alt="Agent Token Usage panel in Orca light theme" width="49%">
+</p>
+
+## 发布状态
+
+这个仓库是公开源码，但当前**没有发布到 Orca 插件市场**：仓库没有添加 `orca-plugin` topic，也没有提交到官方或社区 catalog。其他用户仍可以通过 GitHub 仓库地址手动安装；是否进入市场可以以后再决定。
+
+## 功能
 
 右侧边栏面板 **Agent Token Usage** 提供 Pulse 总览：
 
@@ -12,15 +23,27 @@
 - 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
 - 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
-- 统计口径：页脚固定说明“仅根据本地 Agent 的 token 消耗记录进行统计，不含费用”；tokscale 的来源完整性警告保留在 `usage.pulse` 数据中，不在面板常态显示。
+- 状态栏：显示最近 7 天总量，点击后刷新；面板右上角也有“刷新”。
 
-面板数据来自 worker 的 `usage.pulse`：近 60 天每日数据（30 天视图也需要上一段做环比）加今天按小时数据。worker 调用 `tokscale graph` 获取每日 client × model token，并对每个逻辑 agent 调用一次 `tokscale hourly --today --json`；hourly 输出没有 reasoning 字段，因此小时图中的 reasoning 计为 0。html 面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。
+面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。
 
-状态栏的 **Tokens** 显示最近 7 天总量，点击后执行刷新命令，重新扫描并广播给已打开的面板；面板右上角也有“刷新”。
+## 隐私与安全边界
 
-## tokscale 依赖
+- 插件设计为本地统计工具：面板本身没有网络请求，tokscale 调用始终带 `--offline`。
+- 插件不修改、不删除任何 agent 的会话或数据库文件。
+- 插件不读取 Orca 工作区文件，也不把 token 数据写入远程服务。
+- 因为 worker 需要执行 tokscale 并读取本机 agent 数据，它必须使用 Orca 的 `trusted-worker` 执行级别。Orca approval 会说明该进程以你的用户身份运行；安装前请阅读授权清单，并只在信任源码时批准。
+- tokscale 是独立第三方依赖。插件固定测试版本为 **4.25.0**；安装或升级 tokscale 前请自行评估其供应链风险。
 
-固定版本：**4.25.0**。安装命令：
+## 依赖和兼容性
+
+必需依赖：
+
+- Orca **1.4.248+**（当前主要在 Orca 1.4.314 上验证）
+- Node.js（Orca worker 和 tokscale 的运行环境；开发验证使用 Node 24）
+- tokscale **4.25.0**
+
+安装 tokscale：
 
 ```sh
 npm install -g tokscale@4.25.0
@@ -28,7 +51,34 @@ npm install -g tokscale@4.25.0
 
 worker 依次寻找 `/opt/homebrew/bin/tokscale`、`/usr/local/bin/tokscale`、常见的用户安装位置，最后回退到 `PATH` 中的 `tokscale`；也可以用环境变量 `TOKSCALE_PATH` 指定二进制。
 
-本插件使用的 client 对应关系：
+当前只在 **macOS arm64** 上做过真实数据验证。tokscale 提供 Windows 和 Linux 二进制，但本插件尚未在这些平台做完整验证；欢迎 issue 反馈。
+
+当前限制：
+
+- 面板 UI 目前只有中文。
+- 固定展示 Codex、Claude Code、Antigravity、Devin CLI 四个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。
+- Devin 仅指本机 Devin CLI 数据，不包含 Devin Cloud 或 Web 会话。
+- hourly 输出没有 reasoning 字段，因此今天按小时图中的 reasoning 计为 0。
+
+## 安装插件
+
+仓库公开但未上架市场，因此需要按 GitHub 仓库手动安装：
+
+```sh
+orca plugin install AnswerZhao/orca-plugin-agent-token-usage --json
+```
+
+因为这是 `trusted-worker` 插件，Orca 会返回 `approval_required`、fingerprint 和授权清单。请先阅读清单；确认后，用 Orca 输出的完整命令重新执行并加上 `--approve <fingerprint>`。不要在未确认授权内容前复制来历不明的 approval 命令。
+
+开发者也可以克隆后直接加载：
+
+```sh
+git clone https://github.com/AnswerZhao/orca-plugin-agent-token-usage.git
+cd orca-plugin-agent-token-usage
+orca plugin dev load . --json
+```
+
+## 数据来源
 
 | 面板行 | tokscale client | 本地数据 |
 | --- | --- | --- |
@@ -39,11 +89,11 @@ worker 依次寻找 `/opt/homebrew/bin/tokscale`、`/usr/local/bin/tokscale`、�
 
 ### Antigravity 的去重和目录边界
 
-插件把两个 Antigravity client 放在同一次 tokscale 调用中，而不是分别相加。tokscale 4.25.0 会先统一解析 Antigravity 家族消息，再按非空 `responseId` 去重；因此同一条响应即使同时出现在 CLI 数据库和 provider home 副本里，也只计一次。没有 `responseId` 的记录不会被猜测性合并，因为相同 token 数不足以证明它们是同一次调用。tokscale 另有 `antigravity` sync-cache client，但本机 cache 不存在且直接 `.db` 已足够，所以插件没有查询它；若以后明确启用，它也应归入同一个 Antigravity 逻辑行。
+插件把两个 Antigravity client 放在同一次 tokscale 调用中，而不是分别相加。tokscale 4.25.0 会先统一解析 Antigravity 家族消息，再按非空 `responseId` 去重；因此同一条响应即使同时出现在 CLI 数据库和 provider home 副本里，也只计一次。没有 `responseId` 的记录不会被猜测性合并，因为相同 token 数不足以证明它们是同一次调用。
 
-`~/.gemini/antigravity-ide/conversations` 不是 `antigravity-cli` 的扫描目录，也不是 `antigravity-extension` 的 `.db` 扫描目录。当前机器上该目录只有 legacy `.pb` 文件，且文件名与 `~/.gemini/antigravity/conversations` / `~/.gemini/antigravity-backup/conversations` 中的 `.pb` 完全重叠；这些 `.pb` 是旧格式并可能加密，本插件和 tokscale 的普通报告 client 都不把它们当作 `.db` token 来源。`~/.gemini/antigravity-ide/conversation_summaries.db` 是会话摘要索引，不是 tokscale 4.25.0 的 token 扫描来源。`tokscale antigravity sync` 的发现逻辑会查看这些 legacy `.pb` 候选，但该 RPC cache 在本机不存在，插件也没有启用 sync，所以这里不会产生重复计数。
+tokscale 另有 `antigravity` sync-cache client，但测试机器上 cache 不存在且直接 `.db` 已足够，所以插件没有查询它；若以后明确启用，它也应归入同一个 Antigravity 逻辑行。`~/.gemini/antigravity-ide/conversations` 中的 legacy `.pb` 文件不是普通报告 client 的 `.db` token 来源，`conversation_summaries.db` 也不是 tokscale 4.25.0 的 token 扫描来源。
 
-## 开发、验证和加载
+## 开发
 
 本仓库不需要构建；`src/panel.html` 是直接加载的 html panel，Orca 加载时会转译 `src/worker.ts`。`npm install` 只安装 typecheck 用的 TypeScript 和 Node types。
 
@@ -55,23 +105,11 @@ orca plugin test .
 orca plugin check .
 ```
 
-`src/panel.check.ts` 仍保留了 populated / missing 场景的夹具数据定义，但 Orca 1.4.314 的 `plugin check` 和 `plugin shot --scenario` 只执行 components panel；对 html panel 它们不会渲染这些场景（`--scenario` 会明确报 “components panels only”）。因此当前自动化验证以 worker / 数据构建单元测试、静态 validate/check，以及真实面板截图为主。
-
-加载开发插件：
-
-```sh
-orca plugin dev load . --json
-```
-
-因为这是 `trusted-worker` 插件，首次加载或权限范围变化时 Orca 可能返回 `approval_required`、fingerprint 和授权清单。不要在插件代码或文档里绕过这一步；由插件所有者确认清单后，用 Orca 打印的 fingerprint 执行：
-
-```sh
-orca plugin dev load . --json --approve <fingerprint>
-```
+`src/panel.check.ts` 保留了 populated / missing 场景的夹具数据定义，但 Orca 1.4.314 的 `plugin check` 和 `plugin shot --scenario` 只执行 components panel；对 html panel 它们不会渲染这些场景。因此当前自动化验证以 worker / 数据构建单元测试、静态 validate/check，以及真实面板截图为主。
 
 ## 与 tokscale CLI 对账
 
-`scripts/compare.mjs` 做两层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如本机 Node 24）：
+`scripts/compare.mjs` 做两层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如 Node 24）：
 
 1. 插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的 `tokscale models --group-by client,model --json` 逐项比较。面板不展示这个 per-client breakdown；它只用于对账。
 2. Pulse 的 60 天每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
@@ -80,11 +118,11 @@ orca plugin dev load . --json --approve <fingerprint>
 node scripts/compare.mjs 2026-12-12 2026-12-18
 ```
 
-退出码为 0 表示完全一致，并输出 `plugin` / `tokscale` 和 `pulseLogical` 数字。自定义范围必须落在 Pulse 当前 60 天窗口内，否则 logical 部分会标记为未覆盖。若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异；对已经结束的日期范围对账最稳定。
+退出码为 0 表示完全一致。自定义范围必须落在 Pulse 当前 60 天窗口内；若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异，对已经结束的日期范围对账最稳定。
 
 ## 截图
 
-`shots/panel-pulse-dark.png` 和 `shots/panel-pulse-light.png` 是已加载插件的真实面板截图（380 px 宽）：
+`docs/screenshots/` 中的图片用于 README 和插件元数据；`shots/` 保留了开发过程中的真实面板截图。重新截取 380 px 侧栏截图：
 
 ```sh
 orca plugin open local.agent-token-usage
@@ -95,10 +133,12 @@ sleep 4
 orca plugin shot local.agent-token-usage --theme light --width 380 --out shots/panel-pulse-light.png
 ```
 
-先打开并等待几秒是为了让 html panel 的 `usage.pulse` 请求完成；`plugin shot` 对 html panel 只等待页面加载，不会像 components panel 那样等待 `plugin.request` 画完。
-
-html panel 不支持 `orca plugin shot --act` 的组件操作；交互状态可在浏览器式面板内手动验证。
+`plugin shot` 对 html panel 只等待页面加载，不会像 components panel 那样等待 `plugin.request` 画完，所以先打开并等待几秒。`--theme` 只有在 Orca 窗口隐藏或最小化时才会临时应用。
 
 ## 设计原型
 
-`prototypes/` 已作为设计参考提交。`prototypes/pulse.html` 是当前面板来源；`ledger.html` 和 `composition.html` 是未采用的备选方向。`prototypes/README.md` 记录了数据形状、口径和移植注意事项。
+`prototypes/` 作为设计参考提交。`prototypes/pulse.html` 是当前面板来源；`ledger.html` 和 `composition.html` 是未采用的备选方向。`prototypes/README.md` 记录了数据形状、口径和移植注意事项。
+
+## License
+
+[MIT](LICENSE)

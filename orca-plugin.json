@@ -4,6 +4,27 @@
   "name": "Agent Token Usage",
   "version": "0.1.0",
   "description": "Shows local token usage for Codex, Claude Code, Antigravity and Devin CLI using tokscale. Tokens only; no cost data.",
+  "author": {
+    "name": "zwdroid",
+    "url": "https://github.com/AnswerZhao"
+  },
+  "repository": "https://github.com/AnswerZhao/orca-plugin-agent-token-usage",
+  "license": "MIT",
+  "homepage": "https://github.com/AnswerZhao/orca-plugin-agent-token-usage",
+  "screenshots": [
+    {
+      "path": "docs/screenshots/panel-dark.png",
+      "alt": "Agent Token Usage panel in Orca dark theme",
+      "caption": "Token usage trends, per-agent share and cache statistics in dark theme.",
+      "theme": "dark"
+    },
+    {
+      "path": "docs/screenshots/panel-light.png",
+      "alt": "Agent Token Usage panel in Orca light theme",
+      "caption": "Token usage trends, per-agent share and cache statistics in light theme.",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },
