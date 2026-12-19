@@ -22,6 +22,11 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
       paths: ['/home/me/.gemini/antigravity/conversations'],
       detail: 'tokscale client: antigravity-extension；直接读取 2 个本地 .db。'
     },
+    'antigravity-cli': {
+      exists: true,
+      paths: ['/home/me/.gemini/antigravity-cli/conversations'],
+      detail: 'tokscale client: antigravity-cli；直接读取 3 个 CLI .db；同一报告内按 responseId 去重。'
+    },
     'devin-cli': {
       exists: true,
       paths: ['/home/me/.local/share/devin/cli/sessions.db'],
@@ -66,6 +71,13 @@ export function fixtureSnapshot(): UsageSnapshot {
               providerId: 'google',
               tokens: { input: 700, output: 80, cacheRead: 1200, cacheWrite: 0, reasoning: 10 },
               messages: 2
+            },
+            {
+              client: 'antigravity-cli',
+              modelId: 'gemini-4-hydrogen-tiered-high',
+              providerId: 'google',
+              tokens: { input: 5000, output: 400, cacheRead: 6000, cacheWrite: 200, reasoning: 50 },
+              messages: 7
             },
             {
               client: 'devin-cli',
@@ -118,6 +130,19 @@ export function fixtureSnapshot(): UsageSnapshot {
           cacheWrite: 0,
           reasoning: 10,
           messageCount: 2
+        },
+        {
+          client: 'antigravity-cli',
+          workspaceKey: '/repo/cliapp',
+          workspaceLabel: 'cliapp',
+          model: 'gemini-4-hydrogen-tiered-high',
+          provider: 'google',
+          input: 5000,
+          output: 400,
+          cacheRead: 6000,
+          cacheWrite: 200,
+          reasoning: 50,
+          messageCount: 7
         },
         {
           client: 'devin-cli',

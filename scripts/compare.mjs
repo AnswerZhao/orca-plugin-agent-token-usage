@@ -7,7 +7,7 @@ if (!since || !until) {
   process.exit(2)
 }
 
-const clients = 'codex,claude,antigravity-extension,devin-cli'
+const clients = 'codex,claude,antigravity-extension,antigravity-cli,devin-cli'
 const keys = ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning']
 
 function runTokscale(args) {

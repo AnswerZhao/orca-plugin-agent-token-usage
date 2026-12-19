@@ -42,6 +42,7 @@ test('uses model rows for totals and graph rows for periods', () => {
       codex: { exists: true, paths: [], detail: 'ok' },
       claude: { exists: true, paths: [], detail: 'ok' },
       'antigravity-extension': { exists: false, paths: [], detail: 'missing db' },
+      'antigravity-cli': { exists: true, paths: [], detail: 'ok' },
       'devin-cli': { exists: true, paths: [], detail: 'ok' }
     },
     tokscaleVersion: '4.25.0',

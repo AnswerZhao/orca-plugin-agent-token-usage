@@ -1,4 +1,9 @@
-export type AgentId = 'codex' | 'claude' | 'antigravity-extension' | 'devin-cli'
+export type AgentId =
+  | 'codex'
+  | 'claude'
+  | 'antigravity-extension'
+  | 'antigravity-cli'
+  | 'devin-cli'
 
 export type RangePreset = 'today' | 'week' | 'month' | 'all'
 
@@ -87,7 +92,8 @@ export type UsageSnapshot = {
 export const AGENTS: readonly { id: AgentId; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude Code' },
-  { id: 'antigravity-extension', label: 'Antigravity' },
+  { id: 'antigravity-extension', label: 'Antigravity IDE' },
+  { id: 'antigravity-cli', label: 'Antigravity CLI' },
   { id: 'devin-cli', label: 'Devin CLI' }
 ]
 

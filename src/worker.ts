@@ -11,7 +11,7 @@ import {
   type UsageSnapshot
 } from './usage.ts'
 
-const CLIENTS = 'codex,claude,antigravity-extension,devin-cli'
+const CLIENTS = 'codex,claude,antigravity-extension,antigravity-cli,devin-cli'
 const CACHE_TTL_MS = 5 * 60 * 1000
 const TOKSCALE_TIMEOUT_MS = 120_000
 
@@ -140,6 +140,26 @@ function pathList(paths: string[]): string[] {
   return paths.filter((path) => path.length > 0)
 }
 
+function countDbFiles(dir: string): number {
+  try {
+    return readdirSync(dir).filter((name) => name.endsWith('.db')).length
+  } catch {
+    return 0
+  }
+}
+
+function t3AntigravityConversationDirs(home: string): string[] {
+  const providersDir = join(home, '.t3', 'userdata', 'providers', 'antigravity')
+  try {
+    return readdirSync(providersDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(providersDir, entry.name, 'antigravity-acp', 'conversations'))
+      .filter((dir) => existsSync(dir))
+  } catch {
+    return []
+  }
+}
+
 export function inspectSources(): Record<AgentId, SourceStatus> {
   const home = homedir()
   const codexSessions = join(home, '.codex', 'sessions')
@@ -147,12 +167,11 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
   const claudeProjects = join(home, '.claude', 'projects')
   const claudeTranscripts = join(home, '.claude', 'transcripts')
   const antigravityDir = join(home, '.gemini', 'antigravity', 'conversations')
-  let antigravityDbCount = 0
-  try {
-    antigravityDbCount = readdirSync(antigravityDir).filter((name) => name.endsWith('.db')).length
-  } catch {
-    antigravityDbCount = 0
-  }
+  const antigravityCliDir = join(home, '.gemini', 'antigravity-cli', 'conversations')
+  const t3ConversationDirs = t3AntigravityConversationDirs(home)
+  const antigravityDbCount = countDbFiles(antigravityDir)
+  const antigravityCliDbCount = countDbFiles(antigravityCliDir)
+  const t3DbCount = t3ConversationDirs.reduce((sum, dir) => sum + countDbFiles(dir), 0)
   const devinDb = join(home, '.local', 'share', 'devin', 'cli', 'sessions.db')
   const devinSessions = join(home, '.local', 'share', 'devin', 'cli', 'sessions')
 
@@ -174,6 +193,14 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
         antigravityDbCount > 0
           ? `tokscale client: antigravity-extension；直接读取 ${antigravityDbCount} 个本地 .db，未使用 RPC sync。`
           : 'tokscale client: antigravity-extension；未找到可读取的 .db。'
+    },
+    'antigravity-cli': {
+      exists: antigravityCliDbCount + t3DbCount > 0,
+      paths: pathList([antigravityCliDir, ...t3ConversationDirs]),
+      detail:
+        antigravityCliDbCount + t3DbCount > 0
+          ? `tokscale client: antigravity-cli；直接读取 ${antigravityCliDbCount} 个 CLI .db${t3DbCount > 0 ? `，以及 T3 provider home 中 ${t3DbCount} 个 .db` : ''}；同一报告内按 responseId 去重。`
+          : 'tokscale client: antigravity-cli；未找到可读取的 CLI .db。'
     },
     'devin-cli': {
       exists: existsSync(devinDb) || existsSync(devinSessions),
@@ -272,7 +299,7 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: UsageSnapshot): Pr
     id: 'agent-tokens',
     text: `Tokens ${compactTokens(snapshot.overall.total)}`,
     tone: 'accent',
-    tooltip: `四个 coding agent 的${snapshot.range.label} token 总量；点击重新读取`,
+    tooltip: `本机 coding agent 的${snapshot.range.label} token 总量；点击重新读取`,
     visible: true
   })
 }

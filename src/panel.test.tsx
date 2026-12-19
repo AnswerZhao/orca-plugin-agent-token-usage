@@ -2,19 +2,33 @@ import { assert, mockHost, mount, test } from 'orca/testing'
 import { fixtureSnapshot } from './fixture.ts'
 import * as panel from './panel'
 
-test('loads and renders all four agents', async () => {
+test('loads and renders all five agent sources', async () => {
   const snapshot = fixtureSnapshot()
   const host = mockHost({ requests: { 'usage.get': () => snapshot } })
   const view = await mount(panel, { host })
 
   assert.ok(view.find({ text: 'Token 用量' }))
   const drawn = JSON.stringify(view.tree())
-  for (const label of ['Codex', 'Claude Code', 'Antigravity', 'Devin CLI']) {
+  for (const label of ['Codex', 'Claude Code', 'Antigravity IDE', 'Antigravity CLI', 'Devin CLI']) {
     assert.ok(drawn.includes(label), label)
   }
   assert.ok(drawn.includes('总量'))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('agent filter narrows the overview rows and total', async () => {
+  const snapshot = fixtureSnapshot()
+  const host = mockHost({ requests: { 'usage.get': () => snapshot } })
+  const view = await mount(panel, { host })
+  await view.select({ label: 'Agent' }, 'antigravity-cli')
+
+  const drawn = JSON.stringify(view.tree())
+  assert.ok(drawn.includes('Antigravity CLI'))
+  assert.ok(drawn.includes('Antigravity CLI 合计'))
+  assert.ok(drawn.includes('11,650'))
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 

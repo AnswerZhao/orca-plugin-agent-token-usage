@@ -24,7 +24,9 @@ import {
   type PanelContext
 } from 'orca'
 import {
+  addCounts,
   AGENTS,
+  emptyCounts,
   type AgentId,
   type PeriodUsageRow,
   type ProjectUsageRow,
@@ -129,14 +131,20 @@ function warningBlocks(snapshot: UsageSnapshot): OrcaNode {
   )
 }
 
-function renderOverview(snapshot: UsageSnapshot): OrcaNode {
+function renderOverview(snapshot: UsageSnapshot, filter: AgentId | 'all'): OrcaNode {
+  const agents = snapshot.agents.filter((agent) => agentMatches(filter, agent.id))
+  const total = filter === 'all' ? snapshot.overall : emptyCounts()
+  if (filter !== 'all') {
+    for (const agent of agents) addCounts(total, agent.counts)
+  }
+  const scope = filter === 'all' ? `${snapshot.agents.length} 个来源合计` : `${agents[0]?.label ?? '所选来源'} 合计`
   return (
     <Stack gap="md">
-      <Card title="总量" description={`${snapshot.range.label}，四个 agent 合计`}>
-        <KeyValue items={metricItems(snapshot.overall)} />
+      <Card title="总量" description={`${snapshot.range.label}，${scope}`}>
+        <KeyValue items={metricItems(total)} />
       </Card>
       <Grid columns={1} gap="sm">
-        {snapshot.agents.map((agent) => (
+        {agents.map((agent) => (
           <Card title={agent.label} description={agent.source.detail}>
             <Stack gap="sm">
               {agent.status === 'ok' ? null : (
@@ -348,7 +356,7 @@ export default function Panel() {
       {snapshot ? (
         <Tabs label="Token 用量视图" defaultValue="overview">
           <Tab value="overview" label="总览">
-            {renderOverview(snapshot)}
+            {renderOverview(snapshot, agentFilter)}
           </Tab>
           <Tab value="models" label="模型">
             {renderModels(snapshot, agentFilter)}
@@ -367,7 +375,7 @@ export default function Panel() {
         <EmptyState
           icon="bar-chart-3"
           title="还没有数据"
-          description="插件会通过本机 tokscale CLI 读取四个 agent 的 token 用量。"
+          description="插件会通过本机 tokscale CLI 读取本机 coding agent 的 token 用量。"
         />
       )}
       <Text muted size="xs">
