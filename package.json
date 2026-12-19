@@ -1,0 +1,17 @@
+{
+  "name": "agent-token-usage",
+  "version": "0.1.0",
+  "description": "Local Orca panel for token usage across coding agents, powered by tokscale.",
+  "scripts": {
+    "test": "orca plugin test . --json",
+    "typecheck": "tsc -p ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.2"
+  }
+}

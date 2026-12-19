@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-token-usage",
+  "name": "Agent Token Usage",
+  "version": "0.1.0",
+  "description": "Shows local token usage for Codex, Claude Code, Antigravity and Devin CLI using tokscale. Tokens only; no cost data.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "agent-token-usage",
+        "title": "Agent Token Usage",
+        "icon": "bar-chart-3",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "usage.refresh",
+        "title": "Refresh Agent Token Usage",
+        "when": "global"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "agent-tokens",
+        "text": "Tokens",
+        "icon": "bar-chart-3",
+        "tooltip": "Refresh agent token usage",
+        "command": "usage.refresh"
+      }
+    ]
+  }
+}
