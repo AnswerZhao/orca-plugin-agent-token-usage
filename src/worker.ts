@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   buildSnapshot,
+  TOKSCALE_CLIENTS,
   type AgentId,
   type SourceStatus,
   type UsageRangeInput,
   type UsageSnapshot
 } from './usage.ts'
 
-const CLIENTS = 'codex,claude,antigravity-extension,antigravity-cli,devin-cli'
+const CLIENTS = TOKSCALE_CLIENTS.join(',')
 const CACHE_TTL_MS = 5 * 60 * 1000
 const TOKSCALE_TIMEOUT_MS = 120_000
 
@@ -172,6 +173,11 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
   const antigravityDbCount = countDbFiles(antigravityDir)
   const antigravityCliDbCount = countDbFiles(antigravityCliDir)
   const t3DbCount = t3ConversationDirs.reduce((sum, dir) => sum + countDbFiles(dir), 0)
+  const antigravitySourceParts = [
+    antigravityDbCount > 0 ? `${antigravityDbCount} 个 IDE .db` : 'IDE .db 缺失',
+    antigravityCliDbCount > 0 ? `${antigravityCliDbCount} 个 CLI .db` : 'CLI .db 缺失',
+    ...(t3DbCount > 0 ? [`T3 provider home 中 ${t3DbCount} 个 .db`] : [])
+  ]
   const devinDb = join(home, '.local', 'share', 'devin', 'cli', 'sessions.db')
   const devinSessions = join(home, '.local', 'share', 'devin', 'cli', 'sessions')
 
@@ -186,21 +192,10 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
       paths: pathList([claudeProjects, claudeTranscripts]),
       detail: 'tokscale client: claude；读取本地 projects / transcripts。'
     },
-    'antigravity-extension': {
-      exists: antigravityDbCount > 0,
-      paths: [antigravityDir],
-      detail:
-        antigravityDbCount > 0
-          ? `tokscale client: antigravity-extension；直接读取 ${antigravityDbCount} 个本地 .db，未使用 RPC sync。`
-          : 'tokscale client: antigravity-extension；未找到可读取的 .db。'
-    },
-    'antigravity-cli': {
-      exists: antigravityCliDbCount + t3DbCount > 0,
-      paths: pathList([antigravityCliDir, ...t3ConversationDirs]),
-      detail:
-        antigravityCliDbCount + t3DbCount > 0
-          ? `tokscale client: antigravity-cli；直接读取 ${antigravityCliDbCount} 个 CLI .db${t3DbCount > 0 ? `，以及 T3 provider home 中 ${t3DbCount} 个 .db` : ''}；同一报告内按 responseId 去重。`
-          : 'tokscale client: antigravity-cli；未找到可读取的 CLI .db。'
+    antigravity: {
+      exists: antigravityDbCount + antigravityCliDbCount + t3DbCount > 0,
+      paths: pathList([antigravityDir, antigravityCliDir, ...t3ConversationDirs]),
+      detail: `tokscale clients: antigravity-extension + antigravity-cli；本地数据源：${antigravitySourceParts.join('、')}；同一报告内按 responseId 去重，未使用 RPC sync。`
     },
     'devin-cli': {
       exists: existsSync(devinDb) || existsSync(devinSessions),

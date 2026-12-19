@@ -1,6 +1,9 @@
-export type AgentId =
+export type AgentId = 'codex' | 'claude' | 'antigravity' | 'devin-cli'
+
+export type TokscaleClientId =
   | 'codex'
   | 'claude'
+  | 'antigravity'
   | 'antigravity-extension'
   | 'antigravity-cli'
   | 'devin-cli'
@@ -30,7 +33,7 @@ export type SourceStatus = {
 export type AgentSummary = {
   id: AgentId
   label: string
-  tokscaleClient: AgentId
+  tokscaleClients: readonly TokscaleClientId[]
   source: SourceStatus
   status: 'ok' | 'empty' | 'missing'
   statusText: string
@@ -39,8 +42,8 @@ export type AgentSummary = {
 
 export type ModelUsageRow = {
   key: string
-  client: AgentId
-  clientLabel: string
+  agent: AgentId
+  agentLabel: string
   model: string
   provider: string
   counts: TokenCounts
@@ -49,15 +52,15 @@ export type ModelUsageRow = {
 export type PeriodUsageRow = {
   key: string
   period: string
-  client: AgentId
-  clientLabel: string
+  agent: AgentId
+  agentLabel: string
   counts: TokenCounts
 }
 
 export type ProjectUsageRow = {
   key: string
-  client: AgentId
-  clientLabel: string
+  agent: AgentId
+  agentLabel: string
   workspaceKey: string
   workspaceLabel: string
   counts: TokenCounts
@@ -76,6 +79,7 @@ export type UsageSnapshot = {
   }
   agents: AgentSummary[]
   overall: TokenCounts
+  clientTotals: Record<string, TokenCounts>
   models: ModelUsageRow[]
   days: PeriodUsageRow[]
   weeks: PeriodUsageRow[]
@@ -92,10 +96,26 @@ export type UsageSnapshot = {
 export const AGENTS: readonly { id: AgentId; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude Code' },
-  { id: 'antigravity-extension', label: 'Antigravity IDE' },
-  { id: 'antigravity-cli', label: 'Antigravity CLI' },
+  { id: 'antigravity', label: 'Antigravity' },
   { id: 'devin-cli', label: 'Devin CLI' }
 ]
+
+export const AGENT_CLIENTS: Record<AgentId, readonly TokscaleClientId[]> = {
+  codex: ['codex'],
+  claude: ['claude'],
+  antigravity: ['antigravity-extension', 'antigravity-cli'],
+  'devin-cli': ['devin-cli']
+}
+
+export const TOKSCALE_CLIENTS: readonly TokscaleClientId[] = Object.values(AGENT_CLIENTS).flat()
+
+export function agentForClient(client: string): AgentId | null {
+  if (client.startsWith('antigravity')) return 'antigravity'
+  for (const agent of AGENTS) {
+    if (AGENT_CLIENTS[agent.id].includes(client as TokscaleClientId)) return agent.id
+  }
+  return null
+}
 
 export function emptyCounts(): TokenCounts {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 0, messages: 0 }
@@ -135,10 +155,6 @@ function arrayValue(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
 }
 
-function isAgentId(value: unknown): value is AgentId {
-  return AGENTS.some((agent) => agent.id === value)
-}
-
 function agentLabel(id: AgentId): string {
   return AGENTS.find((agent) => agent.id === id)?.label ?? id
 }
@@ -170,6 +186,8 @@ export function buildSnapshot(options: {
 }): UsageSnapshot {
   const totals = new Map<AgentId, TokenCounts>()
   for (const agent of AGENTS) totals.set(agent.id, emptyCounts())
+  const clientTotals = new Map<string, TokenCounts>()
+  for (const client of TOKSCALE_CLIENTS) clientTotals.set(client, emptyCounts())
 
   const modelMap = new Map<string, ModelUsageRow>()
   const projectMap = new Map<string, ProjectUsageRow>()
@@ -179,7 +197,9 @@ export function buildSnapshot(options: {
   for (const entryValue of arrayValue(workspace.entries)) {
     const entry = objectRecord(entryValue)
     const client = entry.client
-    if (!isAgentId(client)) continue
+    if (typeof client !== 'string') continue
+    const agentId = agentForClient(client)
+    if (!agentId) continue
     const counts = cloneCounts({
       input: numberOrZero(entry.input),
       output: numberOrZero(entry.output),
@@ -189,18 +209,24 @@ export function buildSnapshot(options: {
       messages: numberOrZero(entry.messageCount)
     })
 
-    addCounts(totals.get(client)!, counts)
+    let clientTotal = clientTotals.get(client)
+    if (!clientTotal) {
+      clientTotal = emptyCounts()
+      clientTotals.set(client, clientTotal)
+    }
+    addCounts(clientTotal, counts)
+    addCounts(totals.get(agentId)!, counts)
     addCounts(overall, counts)
 
     const model = textOr(entry.model, '未知模型')
     const provider = textOr(entry.provider, '未知 provider')
-    const modelKey = `${client}\0${model}\0${provider}`
+    const modelKey = `${agentId}\0${model}\0${provider}`
     let modelRow = modelMap.get(modelKey)
     if (!modelRow) {
       modelRow = {
         key: modelKey,
-        client,
-        clientLabel: agentLabel(client),
+        agent: agentId,
+        agentLabel: agentLabel(agentId),
         model,
         provider,
         counts: emptyCounts()
@@ -211,13 +237,13 @@ export function buildSnapshot(options: {
 
     const workspaceKey = textOr(entry.workspaceKey, '未关联工作区')
     const workspaceLabel = textOr(entry.workspaceLabel, workspaceKey)
-    const projectKey = `${client}\0${workspaceKey}`
+    const projectKey = `${agentId}\0${workspaceKey}`
     let project = projectMap.get(projectKey)
     if (!project) {
       project = {
         key: projectKey,
-        client,
-        clientLabel: agentLabel(client),
+        agent: agentId,
+        agentLabel: agentLabel(agentId),
         workspaceKey,
         workspaceLabel,
         counts: emptyCounts()
@@ -235,7 +261,9 @@ export function buildSnapshot(options: {
     for (const rowValue of arrayValue(contribution.clients)) {
       const row = objectRecord(rowValue)
       const client = row.client
-      if (!isAgentId(client)) continue
+      if (typeof client !== 'string') continue
+      const agentId = agentForClient(client)
+      if (!agentId) continue
       const tokens = objectRecord(row.tokens)
       const counts = cloneCounts({
         input: numberOrZero(tokens.input),
@@ -246,14 +274,14 @@ export function buildSnapshot(options: {
         messages: numberOrZero(row.messages)
       })
 
-      const dayKey = `${date}\0${client}`
+      const dayKey = `${date}\0${agentId}`
       let dayRow = dayMap.get(dayKey)
       if (!dayRow) {
         dayRow = {
           key: dayKey,
           period: date,
-          client,
-          clientLabel: agentLabel(client),
+          agent: agentId,
+          agentLabel: agentLabel(agentId),
           counts: emptyCounts()
         }
         dayMap.set(dayKey, dayRow)
@@ -263,20 +291,20 @@ export function buildSnapshot(options: {
   }
 
   const days = [...dayMap.values()].sort((a, b) =>
-    a.period === b.period ? a.client.localeCompare(b.client) : b.period.localeCompare(a.period)
+    a.period === b.period ? a.agent.localeCompare(b.agent) : b.period.localeCompare(a.period)
   )
 
   const weekMap = new Map<string, PeriodUsageRow>()
   for (const day of days) {
     const week = isoWeekKey(day.period)
-    const key = `${week}\0${day.client}`
+    const key = `${week}\0${day.agent}`
     let row = weekMap.get(key)
     if (!row) {
       row = {
         key,
         period: week,
-        client: day.client,
-        clientLabel: day.clientLabel,
+        agent: day.agent,
+        agentLabel: day.agentLabel,
         counts: emptyCounts()
       }
       weekMap.set(key, row)
@@ -284,7 +312,7 @@ export function buildSnapshot(options: {
     addCounts(row.counts, day.counts)
   }
   const weeks = [...weekMap.values()].sort((a, b) =>
-    a.period === b.period ? a.client.localeCompare(b.client) : b.period.localeCompare(a.period)
+    a.period === b.period ? a.agent.localeCompare(b.agent) : b.period.localeCompare(a.period)
   )
 
   const agents = AGENTS.map((agent) => {
@@ -299,7 +327,7 @@ export function buildSnapshot(options: {
     return {
       id: agent.id,
       label: agent.label,
-      tokscaleClient: agent.id,
+      tokscaleClients: AGENT_CLIENTS[agent.id],
       source,
       status,
       statusText,
@@ -315,6 +343,7 @@ export function buildSnapshot(options: {
     range: options.range,
     agents,
     overall,
+    clientTotals: Object.fromEntries(clientTotals),
     models: [...modelMap.values()].sort((a, b) => b.counts.total - a.counts.total),
     days,
     weeks,

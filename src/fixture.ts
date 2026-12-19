@@ -17,15 +17,13 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
       paths: ['/home/me/.claude/projects'],
       detail: 'tokscale client: claude；读取本地 projects。'
     },
-    'antigravity-extension': {
+    antigravity: {
       exists: true,
-      paths: ['/home/me/.gemini/antigravity/conversations'],
-      detail: 'tokscale client: antigravity-extension；直接读取 2 个本地 .db。'
-    },
-    'antigravity-cli': {
-      exists: true,
-      paths: ['/home/me/.gemini/antigravity-cli/conversations'],
-      detail: 'tokscale client: antigravity-cli；直接读取 3 个 CLI .db；同一报告内按 responseId 去重。'
+      paths: [
+        '/home/me/.gemini/antigravity/conversations',
+        '/home/me/.gemini/antigravity-cli/conversations'
+      ],
+      detail: 'tokscale clients: antigravity-extension + antigravity-cli；直接读取 2 个 IDE .db 和 3 个 CLI .db；同一报告内按 responseId 去重。'
     },
     'devin-cli': {
       exists: true,
@@ -176,16 +174,16 @@ export function missingSnapshot(): UsageSnapshot {
   return {
     ...snapshot,
     agents: snapshot.agents.map((agent) =>
-      agent.id === 'antigravity-extension'
+      agent.id === 'antigravity'
         ? {
             ...agent,
             source: {
               exists: false,
               paths: agent.source.paths,
-              detail: 'tokscale client: antigravity-extension；未找到可读取的 .db。'
+              detail: 'tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
             },
             status: 'missing',
-            statusText: '未找到本地数据：tokscale client: antigravity-extension；未找到可读取的 .db。'
+            statusText: '未找到本地数据：tokscale clients: antigravity-extension + antigravity-cli；IDE .db 缺失，CLI .db 缺失。'
           }
         : agent
     )

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { collectUsage, tokscaleBinary } from '../src/worker.ts'
+import { TOKSCALE_CLIENTS } from '../src/usage.ts'
 
 const [since, until] = process.argv.slice(2)
 if (!since || !until) {
@@ -7,7 +8,7 @@ if (!since || !until) {
   process.exit(2)
 }
 
-const clients = 'codex,claude,antigravity-extension,antigravity-cli,devin-cli'
+const clients = TOKSCALE_CLIENTS.join(',')
 const keys = ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning']
 
 function runTokscale(args) {
@@ -54,9 +55,11 @@ for (const client of clients.split(',')) {
   plugin[client] = { ...empty(), total: 0 }
   tokscale[client] = { ...empty(), total: 0 }
 }
-for (const agent of snapshot.agents) {
-  for (const key of keys) plugin[agent.id][key] = agent.counts[key]
-  plugin[agent.id].total = agent.counts.total
+for (const client of clients.split(',')) {
+  const counts = snapshot.clientTotals?.[client]
+  if (!counts) continue
+  for (const key of keys) plugin[client][key] = counts[key]
+  plugin[client].total = counts.total
 }
 for (const entry of models.entries || []) {
   if (!tokscale[entry.client]) continue

@@ -187,7 +187,7 @@ function agentMatches(filter: AgentId | 'all', client: AgentId): boolean {
 }
 
 function renderModels(snapshot: UsageSnapshot, filter: AgentId | 'all'): OrcaNode {
-  const rows = snapshot.models.filter((row) => agentMatches(filter, row.client))
+  const rows = snapshot.models.filter((row) => agentMatches(filter, row.agent))
   return (
     <Table
       label="按模型统计"
@@ -200,7 +200,7 @@ function renderModels(snapshot: UsageSnapshot, filter: AgentId | 'all'): OrcaNod
         key: row.key,
         cells: {
           model: row.model,
-          agent: row.clientLabel,
+          agent: row.agentLabel,
           ...tokenCells(row.counts)
         }
       }))}
@@ -211,11 +211,11 @@ function renderModels(snapshot: UsageSnapshot, filter: AgentId | 'all'): OrcaNod
 }
 
 function periodRows(rows: PeriodUsageRow[], filter: AgentId | 'all') {
-  return rows.filter((row) => agentMatches(filter, row.client)).map((row) => ({
+  return rows.filter((row) => agentMatches(filter, row.agent)).map((row) => ({
     key: row.key,
     cells: {
       period: row.period,
-      agent: row.clientLabel,
+      agent: row.agentLabel,
       ...tokenCells(row.counts)
     }
   }))
@@ -251,11 +251,11 @@ function renderPeriods(snapshot: UsageSnapshot, filter: AgentId | 'all'): OrcaNo
 }
 
 function projectRows(rows: ProjectUsageRow[], filter: AgentId | 'all') {
-  return rows.filter((row) => agentMatches(filter, row.client)).slice(0, 200).map((row) => ({
+  return rows.filter((row) => agentMatches(filter, row.agent)).slice(0, 200).map((row) => ({
     key: row.key,
     cells: {
       project: row.workspaceLabel,
-      agent: row.clientLabel,
+      agent: row.agentLabel,
       ...tokenCells(row.counts)
     }
   }))
@@ -288,7 +288,7 @@ function renderSources(snapshot: UsageSnapshot): OrcaNode {
       {snapshot.agents.map((agent) => (
         <Card
           title={agent.label}
-          description={`tokscale client: ${agent.tokscaleClient} · ${agent.source.exists ? '数据源存在' : '数据源缺失'}`}
+          description={`tokscale clients: ${agent.tokscaleClients.join(' + ')} · ${agent.source.exists ? '数据源存在' : '数据源缺失'}`}
         >
           <Stack gap="xs">
             <Text size="xs">{agent.statusText}</Text>
