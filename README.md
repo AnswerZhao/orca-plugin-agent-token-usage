@@ -17,7 +17,7 @@
 
 右侧边栏面板 **Agent Token Usage** 提供 Pulse 总览：
 
-- 大数字：今天、近 7 天或近 30 天的 token 量，并与上一段相同长度的时间比较；默认只计新鲜 token（新输入 + cache write + 输出 + reasoning），cache read 单独说明，也可用“含缓存读取”切换为全量。
+- 大数字：今天、近 7 天或近 30 天的 token 量，并与上一段相同长度的时间比较；默认开启“含缓存读取”，显示“总 token / 新鲜 token”，同期比较按总量计算。关闭后只展示并比较新鲜 token（新输入 + cache write + 输出 + reasoning）。
 - 三个指标：缓存命中率、消息数、输出 + reasoning。
 - 趋势：今天按小时、7/30 天按天绘制四个逻辑 agent 的堆叠柱；下方单独的命中率走势带。
 - 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
