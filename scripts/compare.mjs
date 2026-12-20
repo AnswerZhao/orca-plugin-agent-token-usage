@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { collectPulse, collectUsage, tokscaleBinary } from '../src/worker.ts'
+import { collectPulse, collectUsage, pulseDates, tokscaleBinary } from '../src/worker.ts'
 import { agentForClient, AGENTS, TOKSCALE_CLIENTS } from '../src/usage.ts'
 
 const [since, until] = process.argv.slice(2)
@@ -75,7 +75,7 @@ for (const client of Object.keys(plugin)) {
   }
 }
 
-const pulse = await collectPulse()
+const pulse = await collectPulse(since < pulseDates()[0])
 const pulseCovered = since >= pulse.dates[0] && until <= pulse.dates.at(-1)
 const pulseLogical = {}
 const tokscaleLogical = {}

@@ -12,7 +12,7 @@ function dateText(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-function fixtureDates(days = 60): string[] {
+function fixtureDates(days = 180): string[] {
   const end = new Date()
   const start = new Date(end.getFullYear(), end.getMonth(), end.getDate())
   start.setDate(start.getDate() - (days - 1))

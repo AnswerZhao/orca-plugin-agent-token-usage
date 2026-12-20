@@ -1,7 +1,7 @@
 import { assert, mountWorker, test } from 'orca/testing'
 import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
 import { fixturePulse, missingPulse } from './fixture.ts'
-import { pulseDates } from './worker.ts'
+import { historyDates, pulseDates } from './worker.ts'
 import * as main from './worker'
 
 test('uses model rows for totals and graph rows for periods', () => {
@@ -172,7 +172,7 @@ test('empty counts are zeroed', () => {
 })
 
 
-test('builds 60-day Pulse daily series and today hourly series per logical agent', () => {
+test('builds Pulse daily series and today hourly series per logical agent', () => {
   const dates = ['2026-12-18', '2026-12-19']
   const pulse = buildPulseData({
     graph: {
@@ -228,7 +228,7 @@ test('builds 60-day Pulse daily series and today hourly series per logical agent
 
 test('pulse fixtures cover all four agents and preserve honest missing state', () => {
   const pulse = fixturePulse()
-  assert.equal(pulse.dates.length, 60)
+  assert.equal(pulse.dates.length, 180)
   assert.deepEqual(pulse.agents.map((agent) => agent.id), ['codex', 'claude', 'antigravity', 'devin-cli'])
   assert.ok(pulse.daily.antigravity.some((vector) => vector[0] > 0))
   const missing = missingPulse()
@@ -242,4 +242,24 @@ test('pulse date helper returns sixty consecutive local dates ending today', () 
   assert.equal(dates.length, 60)
   assert.equal(dates[0], '2026-10-21')
   assert.equal(dates.at(-1), '2026-12-19')
+})
+
+test('recent Pulse covers two exact 90-day windows including today', () => {
+  const dates = pulseDates(new Date(2026, 11, 20))
+  assert.equal(dates.length, 180)
+  assert.equal(dates.at(-91), '2026-09-21')
+  assert.equal(dates.at(-90), '2026-09-22')
+  assert.equal(dates.at(-1), '2026-12-20')
+})
+
+test('history includes the earliest active day, leap day and gaps without truncating recent ranges', () => {
+  const now = new Date(2025, 0, 1)
+  const dates = historyDates(now, { contributions: [
+    { date: '2024-12-31', clients: [{}] },
+    { date: '2020-01-01', clients: [] },
+    { date: '2024-02-28', clients: [{}] }
+  ] })
+  assert.deepEqual(dates.slice(0, 3), ['2024-02-28', '2024-02-29', '2024-03-01'])
+  assert.equal(dates.at(-1), '2025-01-01')
+  assert.deepEqual(historyDates(now, { contributions: [] }), pulseDates(now))
 })

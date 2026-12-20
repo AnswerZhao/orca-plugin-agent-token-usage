@@ -17,9 +17,9 @@
 
 右侧边栏面板 **Agent Token Usage** 提供 Pulse 总览：
 
-- 大数字：今天、近 7 天或近 30 天的 token 量，并与上一段相同长度的时间比较；默认开启“含缓存读取”，显示“总 token / 新鲜 token”，同期比较按总量计算。关闭后只展示并比较新鲜 token（新输入 + cache write + 输出 + reasoning）。
+- 大数字：默认显示近 7 天。今天与昨日全天对照，近 7、30、90 天与此前等长时段比较。选择“全部”时按需加载本机可读取的全部历史，显示首条用量记录日期。面板底部默认开启“含缓存读取”，显示“总 token / 新鲜 token”，同期比较按总量计算。关闭后只展示并比较新鲜 token（新输入 + cache write + 输出 + reasoning）。
 - 三个指标：缓存命中率、消息数、输出 + reasoning。
-- 趋势：今天按小时、7/30 天按天绘制四个逻辑 agent 的堆叠柱；下方单独的命中率走势带。
+- 趋势：今天按小时，7 天和 30 天按天，90 天按自然周（周一至周日，横轴显示日期），全部按自然月。浅色柱表示不完整的周或月，悬停可查看明细。下方折线显示同期缓存命中率。
 - 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
 - 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
@@ -112,13 +112,13 @@ orca plugin check .
 `scripts/compare.mjs` 做两层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如 Node 24）：
 
 1. 插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的 `tokscale models --group-by client,model --json` 逐项比较。面板不展示这个 per-client breakdown；它只用于对账。
-2. Pulse 的 60 天每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
+2. Pulse 的每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
 
 ```sh
 node scripts/compare.mjs 2026-12-12 2026-12-18
 ```
 
-退出码为 0 表示完全一致。自定义范围必须落在 Pulse 当前 60 天窗口内；若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异，对已经结束的日期范围对账最稳定。
+退出码为 0 表示完全一致。超出常规 180 天窗口时会读取历史数据，对账起点需在可用记录范围内。若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异，对已经结束的日期范围对账最稳定。
 
 ## 截图
 

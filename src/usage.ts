@@ -483,7 +483,7 @@ export function buildPulseData(options: {
     const statusText = !source.exists
       ? `未找到本地数据：${source.detail}`
       : total === 0
-        ? '本地数据源存在，但近 60 天没有记录。'
+        ? '本地数据源存在，但查询范围内没有记录。'
         : source.detail
     return {
       id: agent.id,

@@ -20,7 +20,7 @@ import {
 const CLIENTS = TOKSCALE_CLIENTS.join(',')
 const CACHE_TTL_MS = 5 * 60 * 1000
 const TOKSCALE_TIMEOUT_MS = 120_000
-const PULSE_DAYS = 60
+const PULSE_DAYS = 180
 
 type TokscaleRun = { stdout: string; stderr: string }
 
@@ -282,9 +282,25 @@ export async function collectUsage(rangeInput?: UsageRangeInput): Promise<UsageS
   })
 }
 
-export async function collectPulse(): Promise<PulseData> {
+// Extend the comparison window only when history contains earlier records.
+export function historyDates(now: Date, graph: unknown): string[] {
+  const rows = objectRecord(graph).contributions
+  const today = localDateText(now)
+  let first = today
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const { date, clients } = objectRecord(row)
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        date >= '1970-01-01' && date < first && Array.isArray(clients) && clients.length) first = date
+  }
+  // ISO date-only strings parse at UTC midnight, independent of local DST.
+  const days = 1 + (Date.parse(today) - Date.parse(first)) / 86400000
+  return pulseDates(now, Math.max(PULSE_DAYS, days))
+}
+
+export async function collectPulse(history = false): Promise<PulseData> {
   const started = Date.now()
-  const dates = pulseDates()
+  const now = new Date(started)
+  const dates = pulseDates(now)
   const versionRun = await runTokscale(['--version'], 10_000)
   const version = versionRun.stdout.trim().replace(/^tokscale\s+/i, '') || versionRun.stdout.trim()
 
@@ -296,7 +312,7 @@ export async function collectPulse(): Promise<PulseData> {
     '--client',
     CLIENTS,
     '--since',
-    dates[0],
+    history ? '1970-01-01' : dates[0],
     '--until',
     dates[dates.length - 1]
   ])
@@ -326,7 +342,7 @@ export async function collectPulse(): Promise<PulseData> {
   return buildPulseData({
     graph,
     hourlyByAgent,
-    dates,
+    dates: history ? historyDates(now, graph) : dates,
     sources: inspectSources(),
     tokscaleVersion: version,
     tokscalePath: tokscaleBinary(),
@@ -342,8 +358,8 @@ export async function collectPulse(): Promise<PulseData> {
 
 const cached = new Map<string, { at: number; snapshot: UsageSnapshot }>()
 const pending = new Map<string, Promise<UsageSnapshot>>()
-let cachedPulse: { at: number; data: PulseData } | null = null
-let pendingPulse: Promise<PulseData> | null = null
+const pulseCache = new Map<boolean, { at: number; data: PulseData }>()
+const pulsePending = new Map<boolean, Promise<PulseData>>()
 
 function cacheKey(range: UsageRangeInput): string {
   return JSON.stringify(range)
@@ -369,18 +385,21 @@ async function usageFor(input: { range?: UsageRangeInput; refresh?: boolean }): 
   }
 }
 
-async function pulseFor(input: { refresh?: boolean }): Promise<PulseData> {
-  const now = Date.now()
-  if (!input.refresh && cachedPulse && now - cachedPulse.at < CACHE_TTL_MS) return cachedPulse.data
-  if (pendingPulse) return pendingPulse
+async function pulseFor({ refresh, history = false }: { refresh?: boolean; history?: boolean }): Promise<PulseData> {
+  if (refresh) pulseCache.clear()
+  const hit = pulseCache.get(history)
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS && hit.data.dates.at(-1) === localDateText(new Date())) return hit.data
+  const pending = pulsePending.get(history)
+  if (pending) return pending
 
-  pendingPulse = collectPulse()
+  const request = collectPulse(history)
+  pulsePending.set(history, request)
   try {
-    const data = await pendingPulse
-    cachedPulse = { at: Date.now(), data }
+    const data = await request
+    pulseCache.set(history, { at: Date.now(), data })
     return data
   } finally {
-    pendingPulse = null
+    pulsePending.delete(history)
   }
 }
 

@@ -9,9 +9,9 @@ declare module 'orca' {
       input: { range?: UsageRangeInput; refresh?: boolean }
       output: UsageSnapshot
     }
-    /** Reads (and optionally refreshes) the 60-day Pulse dashboard data. */
+    /** Reads (and optionally refreshes) recent or all-time Pulse data. */
     'usage.pulse': {
-      input: { refresh?: boolean }
+      input: { refresh?: boolean; history?: boolean }
       output: PulseData
     }
   }
