@@ -104,6 +104,8 @@ export type PulseAgent = {
   statusText: string
 }
 
+export type ModelSample = { day: number; agent: AgentId; model: string; counts: PulseVector }
+
 export type PulseData = {
   version: 1
   generatedAt: string
@@ -113,6 +115,7 @@ export type PulseData = {
   tokscalePath: string
   agents: PulseAgent[]
   dates: string[]
+  modelSamples: ModelSample[]
   daily: Record<AgentId, PulseVector[]>
   hourly: Record<AgentId, PulseVector[]>
   warnings: string[]
@@ -436,6 +439,7 @@ export function buildPulseData(options: {
     AGENTS.map((agent) => [agent.id, pulseVectors(24)])
   ) as Record<AgentId, PulseVector[]>
 
+  const modelSamples: ModelSample[] = []
   const graph = objectRecord(options.graph)
   for (const contributionValue of arrayValue(graph.contributions)) {
     const contribution = objectRecord(contributionValue)
@@ -448,7 +452,7 @@ export function buildPulseData(options: {
       const agentId = agentForClient(client)
       if (!agentId) continue
       const tokens = objectRecord(row.tokens)
-      addPulseVector(daily[agentId][index], {
+      const counts = addPulseVector(zeroPulseVector(), {
         input: numberOrZero(tokens.input),
         output: numberOrZero(tokens.output),
         cacheRead: numberOrZero(tokens.cacheRead),
@@ -456,6 +460,10 @@ export function buildPulseData(options: {
         reasoning: numberOrZero(tokens.reasoning),
         messages: numberOrZero(row.messages)
       })
+      const model = textOr(row.modelId, '').trim() || '未知模型'
+      modelSamples.push({ day: index, agent: agentId, model, counts })
+      const day = daily[agentId][index]
+      counts.forEach((value, field) => { day[field] += value })
     }
   }
 
@@ -504,6 +512,7 @@ export function buildPulseData(options: {
     tokscalePath: options.tokscalePath,
     agents,
     dates: options.dates,
+    modelSamples,
     daily,
     hourly,
     warnings: options.warnings,

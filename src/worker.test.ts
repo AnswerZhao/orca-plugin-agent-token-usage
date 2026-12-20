@@ -182,6 +182,7 @@ test('builds Pulse daily series and today hourly series per logical agent', () =
           clients: [
             {
               client: 'antigravity-extension',
+              modelId: 'gemini-test',
               tokens: { input: 10, output: 2, cacheRead: 20, cacheWrite: 1, reasoning: 1 },
               messages: 2
             },
@@ -219,6 +220,10 @@ test('builds Pulse daily series and today hourly series per logical agent', () =
     timings: { totalMs: 1 }
   })
 
+  assert.deepEqual(pulse.modelSamples, [
+    { day: 1, agent: 'antigravity', model: 'gemini-test', counts: [10, 2, 20, 1, 1, 2] },
+    { day: 1, agent: 'antigravity', model: '未知模型', counts: [30, 4, 40, 3, 2, 3] }
+  ])
   assert.deepEqual(pulse.daily.antigravity[0], [0, 0, 0, 0, 0, 0])
   assert.deepEqual(pulse.daily.antigravity[1], [40, 6, 60, 4, 3, 5])
   assert.deepEqual(pulse.hourly.antigravity[9], [5, 1, 8, 2, 0, 1])

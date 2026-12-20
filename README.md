@@ -20,7 +20,8 @@
 - 大数字：默认显示近 7 天。今天与昨日全天对照，近 7、30、90 天与此前等长时段比较。选择“全部”时按需加载本机可读取的全部历史，显示首条用量记录日期。面板底部默认开启“含缓存读取”，显示“总 token / 新鲜 token”，同期比较按总量计算。关闭后只展示并比较新鲜 token（新输入 + cache write + 输出 + reasoning）。
 - 三个指标：缓存命中率、消息数、输出 + reasoning。
 - 趋势：今天按小时，7 天和 30 天按天，90 天按自然周（周一至周日，横轴显示日期），全部按自然月。浅色柱表示不完整的周或月，悬停可查看明细。下方折线显示同期缓存命中率。
-- 按 Agent：占比条、每个逻辑 agent 的 token 量和命中率。Antigravity 始终是一个合并行。
+- 在趋势右侧切换 Agent / Model，时间范围和缓存设置保持不变。点击排行中的 Agent 可以查看各模型用量，点击模型可以查看各 Agent 的贡献。Antigravity 的 IDE 和 CLI 合并统计。
+- Model 按 tokscale 上报的模型 ID 跨 Agent 汇总，保留 ID 中的推理档位。缺少 ID 的记录计入“未知模型”。趋势图展示所选时段用量前五的模型，其余合并为“其他”，排行榜可展开全部。今天的小时报表没有逐模型用量，Model 视图展示当日分布。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
 - 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
 - 状态栏：显示最近 7 天总量，点击后刷新；面板右上角也有“刷新”。
@@ -109,10 +110,11 @@ orca plugin check .
 
 ## 与 tokscale CLI 对账
 
-`scripts/compare.mjs` 做两层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如 Node 24）：
+`scripts/compare.mjs` 做三层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如 Node 24）：
 
 1. 插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的 `tokscale models --group-by client,model --json` 逐项比较。面板不展示这个 per-client breakdown；它只用于对账。
 2. Pulse 的每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
+3. 按逻辑 Agent 和模型 ID 逐组核对新输入、输出、缓存读取、缓存写入和推理用量。
 
 ```sh
 node scripts/compare.mjs 2026-12-12 2026-12-18

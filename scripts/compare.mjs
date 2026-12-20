@@ -83,7 +83,19 @@ for (const agent of AGENTS) {
   pulseLogical[agent.id] = { ...empty(), total: 0 }
   tokscaleLogical[agent.id] = { ...empty(), total: 0 }
 }
+const byModel = new Map()
+function modelPair(agent, model) {
+  const id = JSON.stringify([agent, model])
+  if (!byModel.has(id)) byModel.set(id, { agent, model, pulse: empty(), tokscale: empty() })
+  return byModel.get(id)
+}
+
 if (pulseCovered) {
+  for (const row of pulse.modelSamples) {
+    const date = pulse.dates[row.day]
+    if (date < since || date > until) continue
+    add(modelPair(row.agent, row.model).pulse, Object.fromEntries(keys.map((key, i) => [key, row.counts[i]])))
+  }
   for (const agent of AGENTS) {
     pulse.dates.forEach((date, index) => {
       if (date < since || date > until) return
@@ -101,6 +113,7 @@ if (pulseCovered) {
     const agent = agentForClient(entry.client)
     if (!agent || !tokscaleLogical[agent]) continue
     add(tokscaleLogical[agent], entry)
+    add(modelPair(agent, entry.model?.trim() || '未知模型').tokscale, entry)
   }
 }
 const logicalDifferences = []
@@ -114,13 +127,17 @@ if (pulseCovered) {
   }
 }
 
-const equal = differences.length === 0 && pulseCovered && logicalDifferences.length === 0
+const modelDifferences = [...byModel.values()].filter(pair =>
+  keys.some(key => pair.pulse[key] !== pair.tokscale[key])
+)
+const equal = modelDifferences.length === 0 && differences.length === 0 && pulseCovered && logicalDifferences.length === 0
 console.log(JSON.stringify({
   range: { since, until },
   equal,
   plugin,
   tokscale,
   differences,
+  agentModels: { compared: byModel.size, differences: modelDifferences },
   pulseLogical: {
     covered: pulseCovered,
     plugin: pulseCovered ? pulseLogical : null,

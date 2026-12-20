@@ -120,6 +120,7 @@ export function fixturePulse(): PulseData {
 
 export function missingPulse(): PulseData {
   const data = fixturePulse()
+  data.modelSamples = data.modelSamples.filter(row => row.agent !== 'antigravity')
   data.daily.antigravity = data.daily.antigravity.map(() => [0, 0, 0, 0, 0, 0] as PulseVector)
   data.hourly.antigravity = data.hourly.antigravity.map(() => [0, 0, 0, 0, 0, 0] as PulseVector)
   data.agents = data.agents.map((agent) =>
