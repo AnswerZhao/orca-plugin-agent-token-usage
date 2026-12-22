@@ -106,26 +106,24 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
 #tip .r span:first-child{color:var(--dim)}
 #tip .t{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
 
-.fade{animation:fade .35s ease both}
-@keyframes fade{from{opacity:0;transform:translateY(3px)}}
-@media (prefers-reduced-motion:reduce){.fade{animation:none}.sharebar div{transition:none}}
+@media (prefers-reduced-motion:reduce){.sharebar div{transition:none}}
 @media (max-width:350px){#switch button{padding:4px 8px}#trendNote{font-size:10px}.kpis .v{font-size:14.5px}}
 </style>
 </head>
 <body>
 <header><div class="title">Token 用量</div><div class="headside"><div class="stamp" id="stamp"></div><button class="refresh" id="refresh" type="button">刷新</button></div></header>
-<div class="controls">
+<div class="controls" style="visibility:hidden">
   <div class="seg" role="group" aria-label="时间范围" id="range">
     <button data-r="today">今天</button><button data-r="7d" aria-pressed="true">7 天</button><button data-r="30d">30 天</button><button data-r="90d">90 天</button><button data-r="all">全部</button>
   </div>
 </div>
 
-<div class="state" id="state">正在读取…</div>
+<div class="state" id="state" hidden>正在读取…</div>
 <div id="app" hidden>
-<div class="hero fade" id="hero"></div>
-<div class="kpis fade" id="kpis"></div>
+<div class="hero" id="hero"></div>
+<div class="kpis" id="kpis"></div>
 
-<section class="fade">
+<section>
   <h2>趋势 <span id="trendNote"></span>
     <span id="switch" role="group" aria-label="统计维度">
       <button data-mode="Agent" aria-pressed="true">Agent</button>
@@ -136,14 +134,14 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
   <div class="legend" id="legend"></div>
 </section>
 
-<section class="fade" id="ranking">
+<section id="ranking">
   <h2><b id="rankTitle">按 Agent</b> <span id="shareNote"></span></h2>
   <div class="sharebar" id="sharebar"></div>
   <div id="rows"></div>
   <button id="more" hidden></button>
 </section>
 
-<section class="fade">
+<section>
   <h2>缓存</h2>
   <div class="cache" id="cachebox"></div>
   <button class="toggle" id="cache" aria-pressed="true"><span class="sw"></span>含缓存读取</button>
@@ -464,6 +462,7 @@ $("#switch").addEventListener("click", e => {
   const mode = e.target.closest("button")?.dataset.mode;
   if (!mode || S.model === (mode === "Model")) return;
   S.model = mode === "Model";
+  resetDetails();
   render();
 });
 
@@ -510,8 +509,6 @@ function render() {
   if (!D) return;
   const cur = sums(), prev = S.range === "all" ? {} : sums(1);
   hideTip();
-  expanded = null;
-  more = false;
   prepareBreakdown(cur);
   renderHero(cur, prev); renderChart(); renderShare(); renderCache(cur);
   document.querySelectorAll("#switch button").forEach(b => b.setAttribute("aria-pressed", S.model === (b.dataset.mode === "Model")));
@@ -519,10 +516,34 @@ function render() {
   $("#cache").setAttribute("aria-pressed", S.cache);
 }
 let historyLoaded = false, requestId = 0;
+let lastSaved = "", scrollTimer, initialScroll = null;
+function resetDetails() {
+  more = false;
+  expanded = null;
+}
+function remember() {
+  if (!D || $("#app").hidden) return;
+  const view = { ...S, expanded, more, scrollY: Math.max(0, window.scrollY) };
+  const key = JSON.stringify(view);
+  if (lastSaved === key) return;
+  lastSaved = key;
+  orca.plugin.request("usage.remember", view).catch(() => {
+    if (lastSaved === key) lastSaved = "";
+  });
+}
+window.addEventListener("scroll", () => {
+  if (scrollTimer) return;
+  scrollTimer = setTimeout(() => { scrollTimer = null; remember(); }, 100);
+}, { passive: true });
+window.addEventListener("pagehide", remember);
+document.addEventListener("visibilitychange", () => { if (document.hidden) remember(); });
+document.addEventListener("click", remember);
+
 function selectRange(range) {
   if (!range) return;
   if (!D || (range === "all" && !historyLoaded)) return load(false, range);
   requestId++;
+  if (range !== S.range) resetDetails();
   S.range = range;
   setData(D);
 }
@@ -542,16 +563,22 @@ function setData(data) {
   $("#refresh").disabled = false;
   $("#refresh").textContent = "刷新";
   render();
+  if (initialScroll !== null) {
+    window.scrollTo(0, initialScroll);
+    initialScroll = null;
+  }
 }
 
-async function load(refresh = false, range = S.range) {
+async function load(refresh = false, range = S.range, background = false) {
   const id = ++requestId;
   const history = range === "all";
   document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === range));
   const state = $("#state");
   hideTip();
-  $("#refresh").disabled = true;
-  $("#refresh").textContent = refresh ? "刷新中…" : "读取中…";
+  if (!background) {
+    $("#refresh").disabled = true;
+    $("#refresh").textContent = refresh ? "刷新中…" : "读取中…";
+  }
   if (!D || range !== S.range) {
     $("#app").hidden = true;
     state.hidden = false;
@@ -561,13 +588,19 @@ async function load(refresh = false, range = S.range) {
   try {
     const data = await orca.plugin.request("usage.pulse", { refresh, history }, { timeoutMs: 120000 });
     if (id !== requestId) return;
+    if (range !== S.range) resetDetails();
     historyLoaded = history;
     S.range = range;
     setData(data);
+    remember();
   } catch (error) {
     if (id !== requestId) return;
     $("#refresh").disabled = false;
     $("#refresh").textContent = "重试";
+    if (background && D) {
+      $("#stamp").textContent += " · 更新失败";
+      return;
+    }
     if (D) setData(D);
     state.hidden = false;
     state.classList.add("error");
@@ -584,7 +617,37 @@ orca.plugin.on("usage.changed", payload => {
   setData(payload.pulse);
 });
 new ResizeObserver(() => renderChart()).observe($("#chart"));
-load(false);
+async function resume() {
+  const id = requestId;
+  // A cold worker can take longer than a frame even when its snapshot is ready.
+  const indicator = setTimeout(() => {
+    if (!D) $("#stamp").textContent = "正在恢复…";
+  }, 1000);
+  try {
+    const saved = await orca.plugin.request("usage.resume", {}).catch(() => null);
+    if (id !== requestId) return;
+    if (saved?.view) {
+      const { range, cache, model, scrollY } = saved.view;
+      Object.assign(S, { range, cache, model });
+      expanded = saved.view.expanded;
+      more = saved.view.more;
+      initialScroll = scrollY;
+      lastSaved = JSON.stringify({ ...S, expanded, more, scrollY });
+    }
+    if (!saved?.pulse) {
+      $("#stamp").textContent = "";
+      void load();
+      return;
+    }
+    historyLoaded = saved.history;
+    setData(saved.pulse);
+    if (saved.stale) void load(false, S.range, true);
+  } finally {
+    clearTimeout(indicator);
+    $(".controls").style.visibility = "";
+  }
+}
+resume();
 </script>
 </body>
 </html>

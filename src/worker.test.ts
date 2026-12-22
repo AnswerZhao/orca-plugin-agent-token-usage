@@ -1,7 +1,7 @@
-import { assert, mountWorker, test } from 'orca/testing'
+import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
 import { fixturePulse, missingPulse } from './fixture.ts'
-import { historyDates, pulseDates } from './worker.ts'
+import { encodePanelSnapshot, historyDates, pulseDates } from './worker.ts'
 import * as main from './worker'
 
 test('uses model rows for totals and graph rows for periods', () => {
@@ -267,4 +267,38 @@ test('history includes the earliest active day, leap day and gaps without trunca
   assert.deepEqual(dates.slice(0, 3), ['2024-02-28', '2024-02-29', '2024-03-01'])
   assert.equal(dates.at(-1), '2025-01-01')
   assert.deepEqual(historyDates(now, { contributions: [] }), pulseDates(now))
+})
+
+test('new panels resume the shared view without loading usage or crossing history scopes', async () => {
+  const worker = await mountWorker(main)
+  const view = { range: 'all', model: true, cache: false, expanded: 'test-model', more: true, scrollY: 720 } as const
+  await worker.request('usage.remember', view, { panel: 'first' })
+  const saved = await worker.request('usage.resume', {}, { panel: 'second' })
+  assert.deepEqual(saved.view, view)
+  assert.equal(saved.history, true)
+  assert.equal(saved.pulse, null)
+  await worker.deactivate()
+})
+
+test('restart restores stale same-day aggregates without source metadata, and rejects yesterday', async () => {
+  const data = fixturePulse()
+  data.generatedAt = new Date(Date.now() - 301_000).toISOString()
+  const view = { range: '90d', model: true, cache: false, expanded: null, more: true, scrollY: 720 }
+  const storage = { 'panel-view-v1': view, 'pulse-recent-v1': encodePanelSnapshot(data) }
+  const first = await mountWorker(main, { host: mockHost({ storage }) })
+  const result = await first.request('usage.resume', {})
+  assert.deepEqual(result.view, view)
+  assert.equal(result.stale, true)
+  assert.deepEqual(result.pulse?.daily, data.daily)
+  assert.deepEqual(result.pulse?.modelSamples, data.modelSamples)
+  assert.ok(result.pulse && !('warnings' in result.pulse) && !('source' in result.pulse.agents[0]))
+  await first.deactivate()
+
+  data.dates.pop()
+  storage['pulse-recent-v1'] = encodePanelSnapshot(data)
+  const next = await mountWorker(main, { host: mockHost({ storage }) })
+  const after = await next.request('usage.resume', {})
+  assert.deepEqual(after.view, view)
+  assert.equal(after.pulse, null)
+  await next.deactivate()
 })

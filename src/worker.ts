@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import type { PanelSnapshot, PanelView } from './protocol.ts'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   AGENT_CLIENTS,
@@ -425,12 +427,86 @@ async function updateStatusBar(orca: OrcaWorkerApi, data: PulseData): Promise<vo
   })
 }
 
+const VIEW_KEY = 'panel-view-v1'
+const snapshotKey = (history: boolean) => history ? 'pulse-history-v1' : 'pulse-recent-v1'
+
+// Only save fields the panel renders. Exclude diagnostics, paths and source details.
+export function encodePanelSnapshot(data: PulseData): string {
+  const { generatedAt, dates, daily, hourly, modelSamples } = data
+  const agents = data.agents.map(({ id, name, status }) => ({
+    id, name, status, statusText: status === 'missing' ? '未找到本地数据。' : ''
+  }))
+  const json = JSON.stringify({ generatedAt, dates, daily, hourly, modelSamples, agents })
+  return gzipSync(json).toString('base64')
+}
+
+function readView(value: unknown): PanelView | null {
+  const v = objectRecord(value)
+  if (typeof v.range !== 'string' || !['today', '7d', '30d', '90d', 'all'].includes(v.range) ||
+      typeof v.cache !== 'boolean' || typeof v.model !== 'boolean' || typeof v.more !== 'boolean' ||
+      typeof v.scrollY !== 'number' || !Number.isFinite(v.scrollY) ||
+      !(v.expanded === null || typeof v.expanded === 'string')) return null
+  return {
+    range: v.range as PanelView['range'], cache: v.cache, model: v.model,
+    more: v.more, expanded: v.expanded, scrollY: Math.max(0, v.scrollY)
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
+  // Usage is machine-wide. Workspace changes may recreate the frame or the worker.
+  let view: PanelView | null = null
+  const snapshots = new Map<boolean, PanelSnapshot>()
+  let restored: Promise<void> | undefined
+
+  async function restore() {
+    const saved = await orca.storage.get(VIEW_KEY)
+    view ??= readView(saved)
+    await Promise.all([false, true].map(async history => {
+      const packed = await orca.storage.get(snapshotKey(history))
+      if (typeof packed !== 'string' || snapshots.has(history)) return
+      const json = gunzipSync(Buffer.from(packed, 'base64'), { maxOutputLength: 16 * 1024 * 1024 })
+      const data: PanelSnapshot = JSON.parse(json.toString())
+      if (data.dates.at(-1) === localDateText(new Date())) snapshots.set(history, data)
+    }))
+  }
+
+  async function loadPulse(input: { refresh?: boolean; history?: boolean }) {
+    const history = input.history === true
+    const data = await pulseFor(input)
+    if (snapshots.get(history)?.generatedAt !== data.generatedAt) {
+      snapshots.set(history, data)
+      try {
+        await orca.storage.set(snapshotKey(history), encodePanelSnapshot(data))
+      } catch {
+        orca.log('Could not save usage snapshot; keeping the in-memory copy.')
+      }
+    }
+    return data
+  }
+
+  orca.panels.handle('usage.remember', async input => {
+    const next = readView(input)
+    if (!next) return null
+    view = next
+    await orca.storage.set(VIEW_KEY, next)
+    return null
+  })
+  orca.panels.handle('usage.resume', async () => {
+    restored ??= restore().catch(() => orca.log('Panel cache unavailable; reloading usage.'))
+    await restored
+    const full = snapshots.get(true)
+    const recent = snapshots.get(false)
+    const history = view?.range === 'all' || (full?.generatedAt ?? '') > (recent?.generatedAt ?? '')
+    const saved = history ? full : recent
+    const pulse = saved?.dates.at(-1) === localDateText(new Date()) ? saved : null
+    const age = pulse ? Date.now() - Date.parse(pulse.generatedAt) : Infinity
+    return { view, pulse, history, stale: !(age >= 0 && age < CACHE_TTL_MS) }
+  })
   orca.panels.handle('usage.get', async (input) => usageFor(input ?? {}))
-  orca.panels.handle('usage.pulse', async (input) => pulseFor(input ?? {}))
+  orca.panels.handle('usage.pulse', async (input) => loadPulse(input ?? {}))
 
   orca.commands.register('usage.refresh', async () => {
-    const data = await pulseFor({ refresh: true })
+    const data = await loadPulse({ refresh: true })
     orca.panels.post('usage.changed', { pulse: data })
     try {
       await updateStatusBar(orca, data)

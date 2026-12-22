@@ -30,6 +30,7 @@
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
+  "capabilities": [{ "kind": "storage:own" }],
   "main": "src/worker.ts",
   "contributes": {
     "panels": [
