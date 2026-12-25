@@ -1,7 +1,7 @@
 {
   "name": "agent-token-usage",
   "version": "0.1.0",
-  "description": "Local Orca panel for token usage across coding agents, powered by tokscale.",
+  "description": "Local Orca panel for offline token usage across coding agents including Pi, with no external CLI required.",
   "scripts": {
     "test": "orca plugin test . --json",
     "typecheck": "tsc -p ."

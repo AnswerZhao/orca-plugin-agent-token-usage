@@ -43,6 +43,11 @@ function sources(overrides: Partial<Record<AgentId, Partial<SourceStatus>>> = {}
       exists: true,
       paths: ['/home/me/.local/share/devin/cli/sessions.db'],
       detail: '读取本地 sessions.db。'
+    },
+    pi: {
+      exists: true,
+      paths: ['/home/me/.pi/agent/sessions'],
+      detail: '读取本地 agent sessions JSONL。'
     }
   }
   for (const id of Object.keys(overrides) as AgentId[]) {
@@ -93,7 +98,8 @@ export function fixturePulse(): PulseData {
             ...(index % 3 ? [] : [tokenRow('claude', 1, 6)]),
             tokenRow('antigravity-extension', recent ? 2 : 1, 10),
             tokenRow('antigravity-cli', recent ? 5 : 3, 11),
-            tokenRow('devin-cli', 8 + (index % 4), 12)
+            tokenRow('devin-cli', 8 + (index % 4), 12),
+            tokenRow('pi', 3 + (index % 3), 7)
           ]
         : []
     }
@@ -105,7 +111,8 @@ export function fixturePulse(): PulseData {
       codex: hourlyReport(2, [8, 9, 10, 11, 13, 14]),
       claude: hourlyReport(1, [10, 11]),
       antigravity: hourlyReport(4, [9, 10, 11, 12, 13, 14, 15]),
-      'devin-cli': hourlyReport(8, [0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15])
+      'devin-cli': hourlyReport(8, [0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15]),
+      pi: hourlyReport(3, [9, 10, 15, 16])
     },
     dates,
     sources: sources(),

@@ -1,8 +1,93 @@
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { JsonValue } from 'orca'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import { buildPulseData, buildSnapshot, emptyCounts, isoWeekKey } from './usage.ts'
 import { fixturePulse, missingPulse } from './fixture.ts'
-import { encodePanelSnapshot, historyDates, pulseDates } from './worker.ts'
+import { createCacheBundle } from './readers/cache.ts'
+import { collectPulse, collectUsage, encodePanelSnapshot, historyDates, pulseDates } from './worker.ts'
 import * as main from './worker'
+
+type NativeTimings = { cacheStats?: { hits: number; misses: number } }
+
+function cacheTimings(data: { timings: unknown }): NativeTimings['cacheStats'] {
+  return (data.timings as NativeTimings).cacheStats
+}
+
+function withoutVolatile<T extends { generatedAt: unknown; timings: unknown }>(data: T): Omit<T, 'generatedAt' | 'timings'> {
+  const { generatedAt: _generatedAt, timings: _timings, ...stable } = data
+  return stable
+}
+
+async function writeClaudeFixture(home: string): Promise<void> {
+  const dir = join(home, '.claude', 'projects', 'worker-test')
+  await mkdir(dir, { recursive: true })
+  const now = Date.now()
+  const lines = [
+    { type: 'user', timestamp: new Date(now - 1000).toISOString() },
+    {
+      type: 'assistant',
+      timestamp: new Date(now).toISOString(),
+      requestId: 'worker-request',
+      message: {
+        id: 'worker-message',
+        model: 'claude-sonnet-5-20260101',
+        usage: {
+          input_tokens: 7,
+          output_tokens: 4,
+          cache_read_input_tokens: 11,
+          cache_creation_input_tokens: 2
+        }
+      }
+    }
+  ]
+  await writeFile(join(dir, 'worker.jsonl'), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+}
+
+async function writeLargeClaudeFixture(home: string): Promise<void> {
+  const dir = join(home, '.claude', 'projects', 'worker-test')
+  await mkdir(dir, { recursive: true })
+  const now = Date.now()
+  const lines = Array.from({ length: 700 }, (_, index) => JSON.stringify({
+    type: 'assistant',
+    timestamp: new Date(now + index).toISOString(),
+    requestId: `large-worker-request-${index}`,
+    message: {
+      id: `large-worker-message-${index}`,
+      model: randomBytes(500).toString('hex'),
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+        cache_read_input_tokens: 1,
+        cache_creation_input_tokens: 1
+      }
+    }
+  }))
+  await writeFile(join(dir, 'worker.jsonl'), `${lines.join('\n')}\n`)
+}
+
+function readerCacheChunkKeys(storage: Record<string, unknown>): string[] {
+  return Object.keys(storage)
+    .filter((key) => key.startsWith('reader-cache-v1:chunk:'))
+    .sort((a, b) => Number(a.slice('reader-cache-v1:chunk:'.length)) - Number(b.slice('reader-cache-v1:chunk:'.length)))
+}
+
+function packedReaderCacheChunks(storage: Record<string, unknown>): string {
+  return readerCacheChunkKeys(storage).map((key) => storage[key]).join('')
+}
+
+async function withHome<T>(home: string, run: () => Promise<T>): Promise<T> {
+  const previous = process.env.HOME
+  process.env.HOME = home
+  try {
+    return await run()
+  } finally {
+    if (previous === undefined) delete process.env.HOME
+    else process.env.HOME = previous
+  }
+}
 
 test('uses model rows for totals and graph rows for periods', () => {
   const snapshot = buildSnapshot({
@@ -44,7 +129,8 @@ test('uses model rows for totals and graph rows for periods', () => {
       codex: { exists: true, paths: [], detail: 'ok' },
       claude: { exists: true, paths: [], detail: 'ok' },
       antigravity: { exists: false, paths: [], detail: 'missing db' },
-      'devin-cli': { exists: true, paths: [], detail: 'ok' }
+      'devin-cli': { exists: true, paths: [], detail: 'ok' },
+      pi: { exists: true, paths: [], detail: 'ok' }
     },
     tokscaleVersion: '4.25.0',
     tokscalePath: '/opt/homebrew/bin/tokscale',
@@ -123,7 +209,8 @@ test('combines Antigravity clients into one agent while preserving client totals
       codex: { exists: true, paths: [], detail: 'ok' },
       claude: { exists: true, paths: [], detail: 'ok' },
       antigravity: { exists: true, paths: [], detail: 'ok' },
-      'devin-cli': { exists: true, paths: [], detail: 'ok' }
+      'devin-cli': { exists: true, paths: [], detail: 'ok' },
+      pi: { exists: true, paths: [], detail: 'ok' }
     },
     tokscaleVersion: '4.25.0',
     tokscalePath: '/opt/homebrew/bin/tokscale',
@@ -134,7 +221,7 @@ test('combines Antigravity clients into one agent while preserving client totals
   })
 
   const antigravity = snapshot.agents.find((agent) => agent.id === 'antigravity')
-  assert.equal(snapshot.agents.length, 4)
+  assert.equal(snapshot.agents.length, 5)
   assert.equal(antigravity?.counts.total, 106)
   assert.equal(antigravity?.counts.messages, 5)
   assert.equal(snapshot.clientTotals['antigravity-extension']?.total, 32)
@@ -203,14 +290,16 @@ test('builds Pulse daily series and today hourly series per logical agent', () =
           { hour: '2026-12-19 09:00', input: 5, output: 1, cacheRead: 8, cacheWrite: 2, messageCount: 1 }
         ]
       },
-      'devin-cli': { entries: [] }
+      'devin-cli': { entries: [] },
+      pi: { entries: [] }
     },
     dates,
     sources: {
       codex: { exists: true, paths: [], detail: 'ok' },
       claude: { exists: true, paths: [], detail: 'ok' },
       antigravity: { exists: true, paths: [], detail: 'ok' },
-      'devin-cli': { exists: true, paths: [], detail: 'ok' }
+      'devin-cli': { exists: true, paths: [], detail: 'ok' },
+      pi: { exists: true, paths: [], detail: 'ok' }
     },
     tokscaleVersion: '4.25.0',
     tokscalePath: '/opt/homebrew/bin/tokscale',
@@ -228,13 +317,13 @@ test('builds Pulse daily series and today hourly series per logical agent', () =
   assert.deepEqual(pulse.daily.antigravity[1], [40, 6, 60, 4, 3, 5])
   assert.deepEqual(pulse.hourly.antigravity[9], [5, 1, 8, 2, 0, 1])
   assert.equal(pulse.hourly.antigravity.length, 24)
-  assert.equal(pulse.agents.length, 4)
+  assert.equal(pulse.agents.length, 5)
 })
 
-test('pulse fixtures cover all four agents and preserve honest missing state', () => {
+test('pulse fixtures cover all five agents and preserve honest missing state', () => {
   const pulse = fixturePulse()
   assert.equal(pulse.dates.length, 180)
-  assert.deepEqual(pulse.agents.map((agent) => agent.id), ['codex', 'claude', 'antigravity', 'devin-cli'])
+  assert.deepEqual(pulse.agents.map((agent) => agent.id), ['codex', 'claude', 'antigravity', 'devin-cli', 'pi'])
   assert.ok(pulse.daily.antigravity.some((vector) => vector[0] > 0))
   const missing = missingPulse()
   const antigravity = missing.agents.find((agent) => agent.id === 'antigravity')
@@ -301,4 +390,211 @@ test('restart restores stale same-day aggregates without source metadata, and re
   assert.deepEqual(after.view, view)
   assert.equal(after.pulse, null)
   await next.deactivate()
+})
+
+test('native readers collect pulse and usage offline with hot cache parity', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-native-'))
+  const previousPath = process.env.PATH
+  const previousTokscale = process.env.TOKSCALE_PATH
+  try {
+    await writeClaudeFixture(home)
+    process.env.PATH = ''
+    process.env.TOKSCALE_PATH = join(home, 'missing-tokscale')
+
+    const pulseCache = createCacheBundle()
+    const coldPulse = await collectPulse(false, { home, cache: pulseCache })
+    const hotPulse = await collectPulse(false, { home, cache: pulseCache })
+    assert.deepEqual(withoutVolatile(hotPulse), withoutVolatile(coldPulse))
+    assert.equal(cacheTimings(coldPulse)?.misses, 1)
+    assert.equal(cacheTimings(hotPulse)?.hits, 1)
+    assert.equal(pulseCache.entryCount(), 1)
+    assert.ok(coldPulse.daily.claude.at(-1)?.some((value) => value > 0))
+    assert.ok(coldPulse.hourly.claude.some((vector) => vector[0] === 7))
+
+    const usageCache = createCacheBundle()
+    const coldUsage = await collectUsage({ preset: 'all' }, { home, cache: usageCache })
+    const hotUsage = await collectUsage({ preset: 'all' }, { home, cache: usageCache })
+    assert.deepEqual(withoutVolatile(hotUsage), withoutVolatile(coldUsage))
+    assert.equal(cacheTimings(coldUsage)?.misses, 1)
+    assert.equal(cacheTimings(hotUsage)?.hits, 1)
+    assert.equal(coldUsage.overall.input, 7)
+    assert.equal(coldUsage.overall.output, 4)
+    assert.equal(coldUsage.overall.cacheRead, 11)
+    assert.equal(coldUsage.overall.cacheWrite, 2)
+    assert.equal(coldUsage.agents.find((agent) => agent.id === 'claude')?.status, 'ok')
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH
+    else process.env.PATH = previousPath
+    if (previousTokscale === undefined) delete process.env.TOKSCALE_PATH
+    else process.env.TOKSCALE_PATH = previousTokscale
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('historyDates uses the earliest native row while keeping the minimum pulse window', () => {
+  const now = new Date(2026, 11, 25)
+  const oldRow = { time: new Date(2024, 1, 28, 12).getTime() }
+  const dates = historyDates(now, [oldRow])
+  assert.deepEqual(dates.slice(0, 3), ['2024-02-28', '2024-02-29', '2024-03-01'])
+  assert.equal(dates.at(-1), '2026-12-25')
+
+  const recentOnly = historyDates(now, [{ time: new Date(2026, 11, 20, 12).getTime() }])
+  assert.equal(recentOnly.length, 180)
+  assert.deepEqual(recentOnly, pulseDates(now))
+})
+
+test('activate degrades a corrupt reader cache and refresh updates the status bar', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-activate-'))
+  try {
+    await writeClaudeFixture(home)
+    const host = mockHost({ storage: { 'reader-cache-v1': 'corrupted-cache' } })
+    await withHome(home, async () => {
+      const worker = await mountWorker(main, { host })
+      assert.equal(worker.refusals.length, 0)
+      assert.equal(worker.logs.length, 0)
+
+      const result = await worker.command('usage.refresh')
+      assert.match(String(result), /已刷新/)
+      assert.equal(host.callsOf('statusBar.update').length, 1)
+      assert.equal(worker.posts.filter((post) => post.event === 'usage.changed').length, 1)
+      assert.ok(worker.logs.some((line) => line.includes('增量缓存已损坏或版本不匹配')))
+      const storage = host.data().storage
+      const meta = storage['reader-cache-v1:meta'] as { chunks?: number; bytes?: number } | undefined
+      assert.equal(meta?.chunks, 1)
+      assert.equal(typeof meta?.bytes, 'number')
+      assert.equal(typeof storage['reader-cache-v1:chunk:0'], 'string')
+      assert.equal(storage['reader-cache-v1'], undefined)
+      await worker.deactivate()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('large reader cache persists in chunks and restores across worker restarts', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-chunks-'))
+  try {
+    await writeLargeClaudeFixture(home)
+    const host = mockHost()
+    await withHome(home, async () => {
+      const first = await mountWorker(main, { host })
+      const cold = await first.request('usage.pulse', { history: true, refresh: true }) as { timings: unknown }
+      assert.equal(cacheTimings(cold)?.misses, 1)
+
+      const storage = host.data().storage
+      const meta = storage['reader-cache-v1:meta'] as { chunks?: number; bytes?: number } | undefined
+      const chunkKeys = readerCacheChunkKeys(storage)
+      assert.ok((meta?.bytes ?? 0) > 220_000)
+      assert.ok((meta?.chunks ?? 0) >= 2)
+      assert.equal(chunkKeys.length, meta?.chunks)
+      assert.equal(packedReaderCacheChunks(storage).length, meta?.bytes)
+      for (const key of chunkKeys.slice(0, -1)) assert.equal((storage[key] as string).length, 220_000)
+      await first.deactivate()
+
+      const second = await mountWorker(main, { host })
+      const hot = await second.request('usage.pulse', { history: true, refresh: true }) as { timings: unknown }
+      assert.equal(cacheTimings(hot)?.hits, 1)
+      assert.equal(cacheTimings(hot)?.misses, 0)
+      await second.deactivate()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('missing or length-mismatched reader cache chunks degrade to a cold scan', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-bad-chunks-'))
+  try {
+    await writeClaudeFixture(home)
+    const storages: Record<string, JsonValue>[] = [
+      {
+        'reader-cache-v1:meta': { version: 1, chunks: 2, bytes: 6 },
+        'reader-cache-v1:chunk:0': 'abcdef'
+      },
+      {
+        'reader-cache-v1:meta': { version: 1, chunks: 1, bytes: 99 },
+        'reader-cache-v1:chunk:0': 'abc'
+      }
+    ]
+
+    for (const [index, storage] of storages.entries()) {
+      const host = mockHost({ storage })
+      await withHome(home, async () => {
+        const worker = await mountWorker(main, { host })
+        const pulse = await worker.request('usage.pulse', { history: true, refresh: true }) as { timings: unknown }
+        assert.equal(cacheTimings(pulse)?.hits, 0, `case ${index}`)
+        assert.equal(cacheTimings(pulse)?.misses, 1, `case ${index}`)
+        assert.ok(worker.logs.some((line) => line.includes('分片缺失或长度不匹配')), `case ${index}`)
+        await worker.deactivate()
+      })
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('reader cache chunk write quota errors degrade without blocking pulse or usage', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-quota-'))
+  try {
+    await writeClaudeFixture(home)
+    const storage: Record<string, JsonValue> = {}
+    const host = mockHost({
+      storage,
+      results: {
+        'storage.set': (params: { key: string; value: JsonValue }) => {
+          if (params.key.startsWith('reader-cache-v1:chunk:')) throw hostError('too_large', 'quota exceeded')
+          storage[params.key] = params.value
+        }
+      }
+    })
+    await withHome(home, async () => {
+      const worker = await mountWorker(main, { host })
+      const pulse = await worker.request('usage.pulse', { history: true, refresh: true }) as { dates?: unknown; timings: unknown }
+      assert.ok(Array.isArray(pulse.dates))
+      const usage = await worker.request('usage.get', { refresh: true, range: { preset: 'all' } }) as { overall: { input: number } }
+      assert.equal(usage.overall.input, 7)
+      assert.ok(worker.logs.some((line) =>
+        line.includes('quota exceeded') && line.includes('总字节') && line.includes('分片') && line.includes('继续使用内存缓存')
+      ))
+      await worker.deactivate()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('shrinking reader cache removes stale tail chunks', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-worker-shrink-'))
+  try {
+    await writeLargeClaudeFixture(home)
+    const host = mockHost()
+    await withHome(home, async () => {
+      const worker = await mountWorker(main, { host })
+      await worker.request('usage.pulse', { history: true, refresh: true })
+      const storage = host.data().storage
+      const largeMeta = storage['reader-cache-v1:meta'] as { chunks?: number; bytes?: number } | undefined
+      assert.ok((largeMeta?.chunks ?? 0) >= 2)
+      assert.ok(readerCacheChunkKeys(storage).length >= 2)
+
+      await writeClaudeFixture(home)
+      await worker.request('usage.pulse', { history: true, refresh: true })
+      const smallMeta = host.data().storage['reader-cache-v1:meta'] as { chunks?: number; bytes?: number } | undefined
+      assert.equal(smallMeta?.chunks, 1)
+      assert.deepEqual(readerCacheChunkKeys(host.data().storage), ['reader-cache-v1:chunk:0'])
+      assert.equal(packedReaderCacheChunks(host.data().storage).length, smallMeta?.bytes)
+      await worker.deactivate()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('worker source contains no child process or tokscale command execution', async () => {
+  const source = await readFile(new URL('./worker.ts', import.meta.url), 'utf8')
+  assert.equal(source.includes('node:child_process'), false)
+  assert.equal(source.includes('child_process'), false)
+  assert.equal(/\bexecFile\b/.test(source), false)
+  assert.equal(/\brunTokscale\b/.test(source), false)
+  assert.equal(/\btokscaleBinary\b/.test(source), false)
+  assert.equal(source.includes('TOKSCALE_PATH'), false)
 })

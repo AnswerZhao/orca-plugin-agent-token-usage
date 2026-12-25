@@ -1,4 +1,4 @@
-export type AgentId = 'codex' | 'claude' | 'antigravity' | 'devin-cli'
+export type AgentId = 'codex' | 'claude' | 'antigravity' | 'devin-cli' | 'pi'
 
 export type TokscaleClientId =
   | 'codex'
@@ -7,6 +7,7 @@ export type TokscaleClientId =
   | 'antigravity-extension'
   | 'antigravity-cli'
   | 'devin-cli'
+  | 'pi'
 
 export type RangePreset = 'today' | 'week' | 'month' | 'all'
 
@@ -131,14 +132,16 @@ export const AGENTS: readonly { id: AgentId; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'antigravity', label: 'Antigravity' },
-  { id: 'devin-cli', label: 'Devin CLI' }
+  { id: 'devin-cli', label: 'Devin CLI' },
+  { id: 'pi', label: 'Pi' }
 ]
 
 export const AGENT_CLIENTS: Record<AgentId, readonly TokscaleClientId[]> = {
   codex: ['codex'],
   claude: ['claude'],
   antigravity: ['antigravity-extension', 'antigravity-cli'],
-  'devin-cli': ['devin-cli']
+  'devin-cli': ['devin-cli'],
+  pi: ['pi']
 }
 
 export const TOKSCALE_CLIENTS: readonly TokscaleClientId[] = Object.values(AGENT_CLIENTS).flat()

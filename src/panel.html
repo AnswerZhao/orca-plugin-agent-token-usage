@@ -6,8 +6,8 @@
 <title>Pulse · Agent Token Usage</title>
 <style>
 /* 插件自有变量 */
-html.dark{color-scheme:dark;--c-codex:#3fb8a5;--c-claude:#e0875a;--c-antigravity:#6f9df0;--c-devin:#b08ee0}
-html.light{color-scheme:light;--c-codex:#14917f;--c-claude:#c9622f;--c-antigravity:#3a6fd6;--c-devin:#8657c2}
+html.dark{color-scheme:dark;--c-codex:#3fb8a5;--c-claude:#e0875a;--c-antigravity:#6f9df0;--c-devin:#b08ee0;--c-pi:#d9b44a}
+html.light{color-scheme:light;--c-codex:#14917f;--c-claude:#c9622f;--c-antigravity:#3a6fd6;--c-devin:#8657c2;--c-pi:#a67c00}
 :root{--fg:var(--orca-foreground);--dim:var(--orca-muted-foreground);--line:var(--orca-border);--r:var(--orca-radius)}
 
 *{box-sizing:border-box;margin:0}
@@ -369,7 +369,10 @@ function prepareBreakdown(cur) {
   const samples = D.modelSamples.filter(row => row.day >= start && total(row.counts));
   const items = new Map();
   if (!S.model) {
-    for (const a of AG) items.set(a.id, { ...a, key: a.id, v: cur[a.id], parts: new Map(), color: color(a.id) });
+    for (const a of AG) {
+      if (a.status === "missing" || !total(cur[a.id])) continue;
+      items.set(a.id, { ...a, key: a.id, v: cur[a.id], parts: new Map(), color: color(a.id) });
+    }
   }
   for (const {agent, model, counts} of samples) {
     if (S.model) {
@@ -378,7 +381,8 @@ function prepareBreakdown(cur) {
       add(item.v, counts);
       accumulate(item.parts, agent, counts);
     } else {
-      accumulate(items.get(agent).parts, model, counts);
+      const item = items.get(agent);
+      if (item) accumulate(item.parts, model, counts);
     }
   }
   ranked = [...items.values()].sort((a, b) => metric(b.v) - metric(a.v));
@@ -431,7 +435,7 @@ function renderShare() {
   $("#rows").innerHTML = !ranked.length ? "暂无使用记录" : ranked.slice(0, more ? undefined : limit).map((item, i) => {
     const {key, name, v, color} = item, open = key === expanded;
     const val = metric(v), share = val / (sum || 1);
-    const why = item.status === "missing" ? item.statusText : !val && total(v) ? "此范围只有缓存读取。" : "";
+    const why = !val && total(v) ? "此范围只有缓存读取。" : "";
     return `<button class="rank" data-index="${i}" aria-expanded="${open}" ${total(v) ? "" : "disabled"}>
       <span class="line"><i class="dot" style="background:${color}"></i><b title="${esc(S.model ? key : name)}">${esc(name)}</b>
       <span class="num">${total(v) ? headline.format(val) : "暂无记录"}</span>
@@ -439,7 +443,7 @@ function renderShare() {
       ${why ? `<span class="muted">${esc(why)}</span>` : ""}</button>${open ? breakdown(item) : ""}`;
   }).join("");
   $("#more").hidden = ranked.length <= limit;
-  $("#more").textContent = more ? "收起 ↑" : "查看全部 " + ranked.length + " 个模型 ↓";
+  $("#more").textContent = more ? "收起 ↑" : "查看全部 " + ranked.length + (S.model ? " 个模型 ↓" : " 个 Agent ↓");
   $("#more").setAttribute("aria-expanded", more);
 }
 
@@ -558,7 +562,7 @@ function setData(data) {
   $("#state").hidden = true;
   const gen = new Date(D.generatedAt);
   $("#stamp").textContent = `更新于 ${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
-  $("#foot").textContent = "仅根据本地 Agent 的 token 消耗记录进行统计，不含费用。";
+  $("#foot").textContent = `支持统计：${AG.map(a => a.name).join("、")}。仅根据本地 token 消耗记录统计，不含费用。`;
   $("#foot").removeAttribute("title");
   $("#refresh").disabled = false;
   $("#refresh").textContent = "刷新";
@@ -604,7 +608,7 @@ async function load(refresh = false, range = S.range, background = false) {
     if (D) setData(D);
     state.hidden = false;
     state.classList.add("error");
-    state.textContent = `无法读取 tokscale 数据：${error?.message || error}`;
+    state.textContent = `无法读取本地用量数据：${error?.message || error}`;
   }
 }
 

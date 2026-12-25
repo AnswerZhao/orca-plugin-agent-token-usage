@@ -3,7 +3,7 @@
   "id": "agent-token-usage",
   "name": "Agent Token Usage",
   "version": "0.1.0",
-  "description": "Shows local token usage for Codex, Claude Code, Antigravity and Devin CLI using tokscale. Tokens only; no cost data.",
+  "description": "Shows local token usage for Codex, Claude Code, Antigravity, Devin CLI and Pi, read offline from local usage data with no external CLI required. Tokens only; no cost data.",
   "author": {
     "name": "zwdroid",
     "url": "https://github.com/AnswerZhao"

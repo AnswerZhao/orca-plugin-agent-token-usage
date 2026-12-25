@@ -1,8 +1,8 @@
 # Agent Token Usage for Orca
 
-> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity and the local Devin CLI. It uses the [tokscale](https://github.com/junhoyeo/tokscale) CLI in offline mode, counts tokens only and never estimates cost. The panel UI is currently Chinese. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
+> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity, the local Devin CLI and Pi. It reads local usage data with built-in offline TypeScript parsers derived from [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0 (MIT attribution: `src/readers/NOTICE.tokscale.md`), counts tokens only and never estimates cost. The panel UI is currently Chinese. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
 
-一个只在本机运行的 Orca 插件，用 [tokscale](https://github.com/junhoyeo/tokscale) 汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity 和 Devin CLI。插件只统计 token，不估算价格，也不展示 cost；读取时始终给 tokscale 加 `--offline`，不使用 login、submit、leaderboard 等会上传数据的功能。
+一个只在本机运行的 Orca 插件，用内置的离线 TypeScript 解析器汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity、Devin CLI 和 Pi。解析口径移植自 [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0，MIT 署名见 `src/readers/NOTICE.tokscale.md`。插件只统计 token，不估算价格，也不展示 cost；运行时没有外部 CLI、网络请求或 PATH 依赖。
 
 <p>
   <img src="docs/screenshots/panel-dark.png" alt="Agent Token Usage panel in Orca dark theme" width="49%">
@@ -21,7 +21,7 @@
 - 三个指标：缓存命中率、消息数、输出 + reasoning。
 - 趋势：今天按小时，7 天和 30 天按天，90 天按自然周（周一至周日，横轴显示日期），全部按自然月。浅色柱表示不完整的周或月，悬停可查看明细。下方折线显示同期缓存命中率。
 - 在趋势右侧切换 Agent / Model，时间范围和缓存设置保持不变。点击排行中的 Agent 可以查看各模型用量，点击模型可以查看各 Agent 的贡献。Antigravity 的 IDE 和 CLI 合并统计。
-- Model 按 tokscale 上报的模型 ID 跨 Agent 汇总，保留 ID 中的推理档位。缺少 ID 的记录计入“未知模型”。趋势图展示所选时段用量前五的模型，其余合并为“其他”，排行榜可展开全部。今天的小时报表没有逐模型用量，Model 视图展示当日分布。
+- Model 按本地解析器读取到的模型 ID 跨 Agent 汇总，保留 ID 中的推理档位。缺少 ID 的记录计入“未知模型”。趋势图展示所选时段用量前五的模型，其余合并为“其他”，排行榜可展开全部。今天的小时报表没有逐模型用量，Model 视图展示当日分布。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
 - 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
 - 切换工作区、项目或会话后，面板恢复上次的时间范围、Agent / Model、缓存开关、展开项和滚动位置。同一天优先显示保存的汇总，超过 5 分钟后在面板恢复时后台更新。跨天重新读取，手动刷新可立即更新。
@@ -31,37 +31,48 @@
 
 ## 隐私与安全边界
 
-- 插件设计为本地统计工具：面板本身没有网络请求，tokscale 调用始终带 `--offline`。
+- 插件设计为本地统计工具：内置解析器只读取本机 agent 数据，面板和 worker 都没有外部网络请求，也不需要 tokscale 或 PATH 中的命令。
 - 插件不修改、不删除任何 agent 的会话或数据库文件。
-- 插件使用 `storage:own` 在 Orca 插件私有存储保存上述视图设置及近期和全部历史的用量快照（日期、Agent、模型 ID 和用量汇总）。不保存会话正文、路径或诊断日志。
+- 插件使用 `storage:own` 在 Orca 插件私有存储保存视图设置、近期和全部历史的用量快照，并尝试保存 `reader-cache-v1` 增量缓存。增量缓存只保存文件签名、模型 ID、时间、token 计数、工作区标签和哈希后的去重键；不保存会话正文、prompt、响应文本或诊断日志。缓存超过宿主存储限制时会退化为内存缓存。
 - 插件不读取 Orca 工作区文件，也不把 token 数据写入远程服务。
-- 因为 worker 需要执行 tokscale 并读取本机 agent 数据，它必须使用 Orca 的 `trusted-worker` 执行级别。Orca approval 会说明该进程以你的用户身份运行；安装前请阅读授权清单，并只在信任源码时批准。
-- tokscale 是独立第三方依赖。插件固定测试版本为 **4.25.0**；安装或升级 tokscale 前请自行评估其供应链风险。
+- 因为 worker 需要读取本机 agent 数据，它必须使用 Orca 的 `trusted-worker` 执行级别。Orca approval 会说明该进程以你的用户身份运行；安装前请阅读授权清单，并只在信任源码时批准。
+- 解析实现参考并移植了 tokscale 4.25.0 的 MIT 授权代码；完整版权和许可文本保留在 `src/readers/NOTICE.tokscale.md`。
 
 ## 依赖和兼容性
 
-必需依赖：
+运行时必需依赖：
 
-- Orca **1.4.248+**（当前主要在 Orca 1.4.314 上验证）
-- Node.js（Orca worker 和 tokscale 的运行环境；开发验证使用 Node 24）
-- tokscale **4.25.0**
+- Orca **1.4.248+**（manifest 声明的最低版本；最低版本本身尚未实测）
+- 不再需要安装 tokscale、系统 Node.js 或任何外部 CLI。插件使用 Orca worker 内置 Node.js 的 `node:sqlite` 和 Zstandard 解压能力直接读取本地数据。
 
-安装 tokscale：
+开发和对账依赖：
 
-```sh
-npm install -g tokscale@4.25.0
-```
+- Node.js 24+（用于 TypeScript type stripping、typecheck 和 `scripts/compare.mjs`）
+- `npm install` 安装 TypeScript 与 Node types
+- tokscale **4.25.0** 只在运行 `scripts/compare.mjs` 做开发期对账时需要；插件运行时不依赖它
 
-worker 依次寻找 `/opt/homebrew/bin/tokscale`、`/usr/local/bin/tokscale`、常见的用户安装位置，最后回退到 `PATH` 中的 `tokscale`；也可以用环境变量 `TOKSCALE_PATH` 指定二进制。
+已验证范围：
 
-当前只在 **macOS arm64** 上做过真实数据验证。tokscale 提供 Windows 和 Linux 二进制，但本插件尚未在这些平台做完整验证；欢迎 issue 反馈。
+- macOS arm64（本机 macOS 27.2.1）
+- Orca 1.4.322（T3 端到端实测；T1/T2 开发验证曾在 Orca 1.4.321 上进行）
+- Orca Helper (Plugin) 内置 Node.js v24.23.0
+- 清空 `PATH` 的插件宿主中完成冷扫、缓存序列化/反序列化和热读
+
+未验证范围：
+
+- Windows 和 Linux
+- manifest 声明的最低 Orca 1.4.248，以及其他 Orca/Node 版本
+- 非默认数据目录、自定义 `XDG_DATA_HOME` / `XDG_STATE_HOME`、Orca managed data account 中的隔离 agent 数据
+- Devin CLI `sessions/*/log.jsonl` 的真实样本（测试机上只有 `sessions.db`，log 目录不存在）
+- Codex `archived_sessions` 的真实样本（测试机上该目录不存在）
+- Claude Desktop 额外 local-agent/cache 路径的完整覆盖
 
 当前限制：
 
 - 面板 UI 目前只有中文。
-- 固定展示 Codex、Claude Code、Antigravity、Devin CLI 四个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。
+- 固定展示 Codex、Claude Code、Antigravity、Devin CLI、Pi 五个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。
 - Devin 仅指本机 Devin CLI 数据，不包含 Devin Cloud 或 Web 会话。
-- hourly 输出没有 reasoning 字段，因此今天按小时图中的 reasoning 计为 0。
+- 本机真实全量数据的增量缓存序列化后约数 MiB；插件按 220,000 bytes 分片保存，已在本机验证跨 worker 重启命中。若未来超过宿主总容量上限，会退化为内存缓存。
 
 ## 安装插件
 
@@ -83,18 +94,28 @@ orca plugin dev load . --json
 
 ## 数据来源
 
-| 面板行 | tokscale client | 本地数据 |
+内置解析器位于 `src/readers/`。SQLite 使用 Node.js 内置 `node:sqlite` 只读打开；Codex `.jsonl.zst` 使用内置 Zstandard 流解压。每个 reader 输出统一的逐条 token 用量记录，再由 `src/readers/aggregate.ts` 生成 Pulse 与快照。`reader-cache-v1` 增量缓存按 agent 分别保存文件签名和解析结果，活跃 SQLite WAL/journal 数据库会绕过缓存重读，跨文件去重在合并阶段重新执行，避免热缓存改变口径。
+
+| 面板行 | 本地数据 | 对账用 tokscale client |
 | --- | --- | --- |
-| Codex | `codex` | `~/.codex/sessions`（tokscale 也会识别 archived rollout） |
-| Claude Code | `claude` | `~/.claude/projects`、`~/.claude/transcripts` 及 tokscale 可识别的本地 Claude 数据 |
-| Antigravity | `antigravity-extension` + `antigravity-cli` | 直接读取 `~/.gemini/antigravity/conversations/*.db` 与 `~/.gemini/antigravity-cli/conversations/*.db`；tokscale 也会读取 `~/.t3/userdata/providers/antigravity/*/antigravity-acp/conversations/*.db` 这类 provider home 副本；未使用 `tokscale antigravity sync` RPC |
-| Devin CLI | `devin-cli` | `~/.local/share/devin/cli/sessions.db`（以及 tokscale 识别的补充本地路径） |
+| Codex | `~/.codex/sessions`；若存在也包括 `~/.codex/archived_sessions` | `codex` |
+| Claude Code | `~/.claude/projects` 与 `~/.claude/transcripts` | `claude` |
+| Antigravity | `~/.gemini/antigravity/conversations/*.db`、`~/.gemini/antigravity-cli/conversations/*.db`，以及发现的 `~/.t3/userdata/providers/antigravity/*/antigravity-acp/conversations/*.db` | `antigravity-extension` + `antigravity-cli` |
+| Devin CLI | `~/.local/share/devin/cli/sessions.db`；若存在也包括 `~/.local/share/devin/cli/sessions/*/log.jsonl` 与 `meta.json` | `devin-cli` |
+| Pi | `~/.pi/agent/sessions/**/*.jsonl` | `pi` |
+
+
+### Pi 的 reasoning 与时间戳口径
+
+Pi reader 只统计 `type === "message"`、`message.role === "assistant"` 且带 `usage` 对象的记录；全 0 token 但有 `usage` 的记录也保留。`input + output(原始) + cacheRead + cacheWrite === totalTokens`，而 Pi 原始 `output` 已包含 `reasoning`；为了符合插件统一的 `output` 不含 reasoning 契约，reader 把 `reasoning` 从 `output` 中拆出。tokscale 4.25.0 的 `pi` client 则把 reasoning 留在 `output` 且 `reasoning` 固定为 0，因此对账时 output/reasoning 会有一项正等量、一项负等量的原始差异，正确等价关系是 `native.output + native.reasoning === tokscale.output`。
+
+Pi 时间戳优先使用条目顶层 `entry.timestamp`，无法解析时依次回退 `message.timestamp` 和文件 mtime。tokscale 4.25.0 使用 `message.timestamp`。本机有 1 条跨零点记录因此日期归属不同：上海时间 2026-11-03 00:00:13 的 `entry.timestamp` 对应 2026-11-02 23:59:50 的 `message.timestamp`；该条为 input 483、原始 output 834（拆分后 output 214 + reasoning 620）、cacheRead 125,696、total 127,013、1 条消息。逐日比对中 2026-11-02 原生少这些量、2026-11-03 原生多这些量；全范围总量不受影响。
 
 ### Antigravity 的去重和目录边界
 
-插件把两个 Antigravity client 放在同一次 tokscale 调用中，而不是分别相加。tokscale 4.25.0 会先统一解析 Antigravity 家族消息，再按非空 `responseId` 去重；因此同一条响应即使同时出现在 CLI 数据库和 provider home 副本里，也只计一次。没有 `responseId` 的记录不会被猜测性合并，因为相同 token 数不足以证明它们是同一次调用。
+原生 Antigravity reader 会把 IDE、CLI 和 T3 provider home 副本放在同一次解析批次中，按非空 `responseId` 去重；因此同一条响应即使同时出现在多个数据库副本里，也只计一次。没有 `responseId` 的记录不会被猜测性合并，因为相同 token 数不足以证明它们是同一次调用。面板和对账中的逻辑行统一叫 `antigravity`；插件快照里的 `clientTotals` 为兼容旧结构把这些合并用量放在 `antigravity-cli` 下，`antigravity-extension` 保持为 0。
 
-tokscale 另有 `antigravity` sync-cache client，但测试机器上 cache 不存在且直接 `.db` 已足够，所以插件没有查询它；若以后明确启用，它也应归入同一个 Antigravity 逻辑行。`~/.gemini/antigravity-ide/conversations` 中的 legacy `.pb` 文件不是普通报告 client 的 `.db` token 来源，`conversation_summaries.db` 也不是 tokscale 4.25.0 的 token 扫描来源。
+`~/.gemini/antigravity-ide/conversations` 中的 legacy `.pb` 文件不是当前 token 来源，`conversation_summaries.db` 也不是 tokscale 4.25.0 的 token 扫描来源。tokscale 另有 `antigravity` sync-cache client，但测试机器上 cache 不存在且直接 `.db` 已足够，所以插件没有查询它。
 
 ## 开发
 
@@ -112,17 +133,23 @@ orca plugin check .
 
 ## 与 tokscale CLI 对账
 
-`scripts/compare.mjs` 做三层比较（需要支持 TypeScript type stripping 的新版 Node.js，例如 Node 24）：
-
-1. 插件快照内部保留的每个 tokscale client 分项 token，与同一时间范围的 `tokscale models --group-by client,model --json` 逐项比较。面板不展示这个 per-client breakdown；它只用于对账。
-2. Pulse 的每日数据按 logical agent 过滤到同一日期范围后，与同一 tokscale models 输出聚合后的 logical agent 总量比较。
-3. 按逻辑 Agent 和模型 ID 逐组核对新输入、输出、缓存读取、缓存写入和推理用量。
+`scripts/compare.mjs` 是开发期准确度基准，不是插件运行时依赖。它需要支持 TypeScript type stripping 的 Node.js 24+ 和本机 tokscale 4.25.0。脚本用 `collectUsage({ preset: 'custom', since, until })` 与 `collectPulse()` 采集原生数据，再运行：
 
 ```sh
-node scripts/compare.mjs 2026-12-12 2026-12-18
+tokscale models --json --offline --no-spinner \
+  --client codex,claude,antigravity-extension,antigravity-cli,devin-cli,pi \
+  --group-by client,model --since <since> --until <until>
 ```
 
-退出码为 0 表示完全一致。超出常规 180 天窗口时会读取历史数据，对账起点需在可用记录范围内。若 agent 正在运行并在两次扫描之间写入新记录，可能出现差异，对已经结束的日期范围对账最稳定。
+主对账按逻辑 agent（`codex`、`claude`、`antigravity`、`devin-cli`、`pi`）和精确 `(agent, model)` 比较 input、output、cache read、cache write、reasoning、total 与 messages。`clientTotals` 仍会打印，但只作参考，因为原生 Antigravity 已合并进 `antigravity-cli`。报告包含每组绝对差额和相对百分比；默认任一未解释差异都使退出码为 1，可用 `--max-diff-ratio 0.01` 设置逐项容差，或用 `--allow-diff` 只报告不失败。Pi 的 output/reasoning 原始拆分差异会保留在报告中，但只要 `output + reasoning` 与 tokscale output 等价，就不作为未解释差异。
+
+```sh
+node scripts/compare.mjs 1970-01-01 2026-12-23
+```
+
+2026-12-25 在本机对上述已结束日期范围实测：脚本退出码 0，`semanticStrictEqual: true`，`collectUsage` 与 `collectPulse` 内部一致。Codex、Claude Code、Antigravity、Devin CLI 四个原有逻辑 agent 的五项 token、total 与 messages 全部精确相等，总量分别为 3,509,252,753、4,408,126,426、274,357,226、1,859,482,121。Pi total/input/cacheRead/cacheWrite/messages 精确相等：total 56,879,764、input 1,227,985、cacheRead 55,330,799、cacheWrite 0、messages 534；因上述 reasoning 拆分，原生 output 144,891 + reasoning 176,089 = tokscale output 320,980。精确 `(agent, model)` 共比较 65 组；原有 agent 0 差异，Pi 有 5 个模型组仅存在 output/reasoning 原始拆分差异，等价口径全部为 0。这个结果说明本机默认数据源上的解析口径一致，不代表所有平台和目录布局都已验证。
+
+在 Orca managed data account 终端里运行时，终端可能把 `XDG_DATA_HOME` 指向隔离账号；这会让 tokscale 读取另一份 Devin 数据，而原生 reader 按字面 home 目录读取。为比较同一数据源，脚本默认按 `ORCA_DATA_ACCOUNT_ORIGINAL_ENV` 恢复这类 Orca 注入的 XDG 值，并在报告的 `benchmark.environmentAdjustments` 中注明；如需观察该环境差异，可加 `--preserve-xdg`。
 
 ## 截图
 

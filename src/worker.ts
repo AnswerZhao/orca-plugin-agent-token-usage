@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -6,68 +5,45 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import type { PanelSnapshot, PanelView } from './protocol.ts'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
-  AGENT_CLIENTS,
   AGENTS,
-  buildPulseData,
-  buildSnapshot,
   pulseVectorTotal,
-  TOKSCALE_CLIENTS,
   type AgentId,
   type PulseData,
   type SourceStatus,
   type UsageRangeInput,
   type UsageSnapshot
 } from './usage.ts'
+import { buildNativePulse, buildNativeSnapshot, localDateKey } from './readers/aggregate.ts'
+import {
+  createCacheBundle,
+  deserializeCacheBundle,
+  type ReaderCacheBundle
+} from './readers/cache.ts'
+import type { CacheStats, Diagnostics, Reader, Usage } from './readers/types.ts'
 
-const CLIENTS = TOKSCALE_CLIENTS.join(',')
 const CACHE_TTL_MS = 5 * 60 * 1000
-const TOKSCALE_TIMEOUT_MS = 120_000
 const PULSE_DAYS = 180
+const READER_CACHE_KEY = 'reader-cache-v1'
+const READER_CACHE_META_KEY = 'reader-cache-v1:meta'
+const READER_CACHE_CHUNK_PREFIX = 'reader-cache-v1:chunk:'
+const READER_CACHE_CHUNK_BYTES = 220_000
 
-type TokscaleRun = { stdout: string; stderr: string }
+type ReaderCacheMeta = { version: 1; chunks: number; bytes: number }
+
+type CollectOptions = { home?: string; cache?: ReaderCacheBundle }
+type ReadersModule = typeof import('./readers/index.ts')
+type NativeRead = {
+  rows: Usage[]
+  diagnostics: Record<AgentId, Diagnostics>
+  sources: Record<AgentId, SourceStatus>
+  cacheStats: CacheStats
+  scanMs: number
+}
 
 function objectRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {}
-}
-
-export function tokscaleBinary(): string {
-  if (process.env.TOKSCALE_PATH) return process.env.TOKSCALE_PATH
-  const home = homedir()
-  for (const candidate of [
-    '/opt/homebrew/bin/tokscale',
-    '/usr/local/bin/tokscale',
-    join(home, '.bun', 'bin', 'tokscale'),
-    join(home, '.local', 'bin', 'tokscale')
-  ]) {
-    if (existsSync(candidate)) return candidate
-  }
-  return 'tokscale'
-}
-
-function runTokscale(args: string[], timeoutMs = TOKSCALE_TIMEOUT_MS): Promise<TokscaleRun> {
-  const binary = tokscaleBinary()
-  return new Promise((resolve, reject) => {
-    execFile(
-      binary,
-      args,
-      {
-        timeout: timeoutMs,
-        maxBuffer: 64 * 1024 * 1024,
-        windowsHide: true,
-        env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          const detail = stderr?.trim() || error.message
-          reject(new Error(`tokscale ${args.join(' ')} 失败：${detail}`))
-          return
-        }
-        resolve({ stdout, stderr })
-      }
-    )
-  })
 }
 
 function pad2(value: number): string {
@@ -99,14 +75,6 @@ function normalizeRange(input?: UsageRangeInput): UsageRangeInput {
   return { preset: 'week' }
 }
 
-function rangeArgs(range: UsageRangeInput): string[] {
-  if (range.preset === 'today') return ['--today']
-  if (range.preset === 'week') return ['--week']
-  if (range.preset === 'month') return ['--month']
-  if (range.preset === 'custom') return ['--since', range.since, '--until', range.until]
-  return []
-}
-
 function rangeDescription(range: UsageRangeInput): UsageSnapshot['range'] {
   const labels = {
     today: '今天',
@@ -123,44 +91,25 @@ function rangeDescription(range: UsageRangeInput): UsageSnapshot['range'] {
   return result
 }
 
-function parseJson(stdout: string, label: string): unknown {
-  try {
-    return JSON.parse(stdout)
-  } catch (error) {
-    throw new Error(`tokscale ${label} 没有返回可解析的 JSON：${(error as Error).message}`)
-  }
+function localDayStart(now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 }
 
-function cleanWarnings(stderrs: string[]): string[] {
-  const seen = new Set<string>()
-  const warnings: string[] = []
-  for (const stderr of stderrs) {
-    for (const line of stderr.split(/\r?\n/)) {
-      const text = line.trim()
-      if (!text || seen.has(text)) continue
-      if (/pricing|cost totals|unpriced/i.test(text)) continue
-      seen.add(text)
-      warnings.push(text)
-      if (warnings.length >= 8) return warnings
-    }
-  }
-  return warnings
+function shiftLocalDate(now: Date, days: number): string {
+  const date = localDayStart(now)
+  date.setDate(date.getDate() + days)
+  return localDateText(date)
 }
 
-function diagnosticsFrom(workspaceJson: unknown): string[] {
-  const diagnostics = objectRecord(workspaceJson).diagnostics
-  if (!Array.isArray(diagnostics)) return []
-  const result: string[] = []
-  for (const itemValue of diagnostics) {
-    const item = objectRecord(itemValue)
-    const message = typeof item.message === 'string' ? item.message : ''
-    if (!message) continue
-    const client = typeof item.client === 'string' ? `${item.client}: ` : ''
-    const severity = typeof item.severity === 'string' ? `[${item.severity}] ` : ''
-    result.push(`${severity}${client}${message}`)
-    if (result.length >= 8) break
+function rangeBounds(range: UsageRangeInput, now = new Date()): { since?: string; until?: string } {
+  const today = localDateText(now)
+  if (range.preset === 'today') return { since: today, until: today }
+  if (range.preset === 'week') return { since: shiftLocalDate(now, -6), until: today }
+  if (range.preset === 'month') {
+    return { since: localDateText(new Date(now.getFullYear(), now.getMonth(), 1)), until: today }
   }
-  return result
+  if (range.preset === 'custom') return { since: range.since, until: range.until }
+  return {}
 }
 
 function pathList(paths: string[]): string[] {
@@ -187,8 +136,7 @@ function t3AntigravityConversationDirs(home: string): string[] {
   }
 }
 
-export function inspectSources(): Record<AgentId, SourceStatus> {
-  const home = homedir()
+export function inspectSources(home = homedir()): Record<AgentId, SourceStatus> {
   const codexSessions = join(home, '.codex', 'sessions')
   const codexArchived = join(home, '.codex', 'archived_sessions')
   const claudeProjects = join(home, '.claude', 'projects')
@@ -206,6 +154,7 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
   ]
   const devinDb = join(home, '.local', 'share', 'devin', 'cli', 'sessions.db')
   const devinSessions = join(home, '.local', 'share', 'devin', 'cli', 'sessions')
+  const piSessions = join(home, '.pi', 'agent', 'sessions')
 
   return {
     codex: {
@@ -214,147 +163,288 @@ export function inspectSources(): Record<AgentId, SourceStatus> {
       detail: '读取本地 sessions / archived_sessions。'
     },
     claude: {
-      exists: existsSync(claudeProjects),
+      exists: existsSync(claudeProjects) || existsSync(claudeTranscripts),
       paths: pathList([claudeProjects, claudeTranscripts]),
       detail: '读取本地 projects / transcripts。'
     },
     antigravity: {
       exists: antigravityDbCount + antigravityCliDbCount + t3DbCount > 0,
       paths: pathList([antigravityDir, antigravityCliDir, ...t3ConversationDirs]),
-      detail: `本地数据源：${antigravitySourceParts.join('、')}；同一报告内按 responseId 去重，未使用 RPC sync。`
+      detail: `本地数据源：${antigravitySourceParts.join('、')}；同一报告内按 responseId 去重。`
     },
     'devin-cli': {
       exists: existsSync(devinDb) || existsSync(devinSessions),
       paths: pathList([devinDb, devinSessions]),
       detail: '读取本地 sessions.db / sessions 日志。'
+    },
+    pi: {
+      exists: existsSync(piSessions),
+      paths: pathList([piSessions]),
+      detail: '读取本地 agent sessions JSONL。'
     }
   }
 }
 
-export async function collectUsage(rangeInput?: UsageRangeInput): Promise<UsageSnapshot> {
-  const range = normalizeRange(rangeInput)
-  const periodArgs = rangeArgs(range)
-  const started = Date.now()
-  const versionRun = await runTokscale(['--version'], 10_000)
-  const version = versionRun.stdout.trim().replace(/^tokscale\s+/i, '') || versionRun.stdout.trim()
+let sharedReaderCache: ReaderCacheBundle | undefined
+let readerCacheRestore: Promise<ReaderCacheBundle> | undefined
+let readerCacheStorage: OrcaWorkerApi['storage'] | undefined
+let readerCacheLog: ((message: string) => void) | undefined
 
-  const graphArgs = [
-    'graph',
-    '--offline',
-    '--no-spinner',
-    '--client',
-    CLIENTS,
-    ...periodArgs
-  ]
-  const graphStarted = Date.now()
-  const graphRun = await runTokscale(graphArgs)
-  const graphMs = Date.now() - graphStarted
-  const graph = parseJson(graphRun.stdout, 'graph')
-  const workspaceArgs = [
-    'models',
-    '--json',
-    '--offline',
-    '--no-spinner',
-    '--client',
-    CLIENTS,
-    '--group-by',
-    'workspace,model',
-    '--merge-worktrees',
-    ...periodArgs
-  ]
-  const workspaceStarted = Date.now()
-  const workspaceRun = await runTokscale(workspaceArgs)
-  const workspaceMs = Date.now() - workspaceStarted
-  const workspace = parseJson(workspaceRun.stdout, 'models --group-by workspace,model')
+function configureReaderCache(storage: OrcaWorkerApi['storage'], log: (message: string) => void): void {
+  readerCacheStorage = storage
+  readerCacheLog = log
+  sharedReaderCache = createCacheBundle()
+  readerCacheRestore = undefined
+}
 
-  return buildSnapshot({
-    graph,
-    workspaceModels: workspace,
-    range: rangeDescription(range),
-    sources: inspectSources(),
-    tokscaleVersion: version,
-    tokscalePath: tokscaleBinary(),
-    warnings: cleanWarnings([graphRun.stderr, workspaceRun.stderr]),
-    diagnostics: diagnosticsFrom(workspace),
-    timings: {
-      graphMs,
-      workspaceMs,
-      totalMs: Date.now() - started
+function readerCacheChunkKey(index: number): string {
+  return `${READER_CACHE_CHUNK_PREFIX}${index}`
+}
+
+function readReaderCacheMeta(value: unknown): ReaderCacheMeta | null {
+  const meta = objectRecord(value)
+  if (meta.version !== 1 ||
+      typeof meta.chunks !== 'number' || !Number.isSafeInteger(meta.chunks) || meta.chunks < 1 ||
+      typeof meta.bytes !== 'number' || !Number.isSafeInteger(meta.bytes) || meta.bytes < 1) return null
+  return { version: 1, chunks: meta.chunks, bytes: meta.bytes }
+}
+
+function splitReaderCache(packed: string): string[] {
+  const chunks: string[] = []
+  for (let offset = 0; offset < packed.length; offset += READER_CACHE_CHUNK_BYTES) {
+    chunks.push(packed.slice(offset, offset + READER_CACHE_CHUNK_BYTES))
+  }
+  return chunks
+}
+
+function unpackReaderCache(packed: unknown): ReaderCacheBundle {
+  const restored = deserializeCacheBundle(packed)
+  if (!restored.restored) {
+    readerCacheLog?.('本地用量增量缓存已损坏或版本不匹配，已降级为冷扫描。')
+  }
+  return restored.bundle
+}
+
+async function restoreReaderCache(): Promise<ReaderCacheBundle> {
+  if (readerCacheRestore) return readerCacheRestore
+  readerCacheRestore = (async () => {
+    let bundle = sharedReaderCache ?? createCacheBundle()
+    if (readerCacheStorage) {
+      try {
+        const meta = readReaderCacheMeta(await readerCacheStorage.get(READER_CACHE_META_KEY))
+        if (meta) {
+          const parts: string[] = []
+          let complete = true
+          for (let index = 0; index < meta.chunks; index++) {
+            const part = await readerCacheStorage.get(readerCacheChunkKey(index))
+            if (typeof part !== 'string') {
+              complete = false
+              break
+            }
+            parts.push(part)
+          }
+          const packed = parts.join('')
+          if (!complete || packed.length !== meta.bytes) {
+            readerCacheLog?.('本地用量增量缓存分片缺失或长度不匹配，已降级为冷扫描。')
+            bundle = createCacheBundle()
+          } else {
+            bundle = unpackReaderCache(packed)
+          }
+        } else {
+          const packed = await readerCacheStorage.get(READER_CACHE_KEY)
+          if (packed !== null && packed !== undefined) bundle = unpackReaderCache(packed)
+        }
+      } catch (error) {
+        readerCacheLog?.(`无法读取本地用量增量缓存：${(error as Error).message}；已降级为冷扫描。`)
+      }
     }
+    sharedReaderCache = bundle
+    return bundle
+  })()
+  return readerCacheRestore
+}
+
+async function removeOldReaderCacheKey(key: string): Promise<void> {
+  if (!readerCacheStorage) return
+  try {
+    await readerCacheStorage.delete(key)
+  } catch (error) {
+    readerCacheLog?.(`无法清理本地用量增量缓存旧数据 ${key}：${(error as Error).message}；不影响本次读取。`)
+  }
+}
+
+async function persistReaderCache(bundle: ReaderCacheBundle): Promise<void> {
+  if (!readerCacheStorage) return
+  const packed = bundle.serialize()
+  const chunks = splitReaderCache(packed)
+  try {
+    let existingChunkKeys: string[] = []
+    try {
+      existingChunkKeys = (await readerCacheStorage.keys()).filter((key) => key.startsWith(READER_CACHE_CHUNK_PREFIX))
+    } catch {
+      existingChunkKeys = []
+    }
+
+    for (const [index, chunk] of chunks.entries()) {
+      await readerCacheStorage.set(readerCacheChunkKey(index), chunk)
+    }
+    await readerCacheStorage.set(READER_CACHE_META_KEY, {
+      version: 1,
+      chunks: chunks.length,
+      bytes: packed.length
+    })
+
+    for (const key of existingChunkKeys) {
+      const index = Number(key.slice(READER_CACHE_CHUNK_PREFIX.length))
+      if (Number.isSafeInteger(index) && index >= chunks.length) await removeOldReaderCacheKey(key)
+    }
+    await removeOldReaderCacheKey(READER_CACHE_KEY)
+  } catch (error) {
+    readerCacheLog?.(
+      `无法保存本地用量增量缓存：${(error as Error).message}（总字节 ${packed.length}，分片 ${chunks.length}）；继续使用内存缓存。`
+    )
+  }
+}
+
+async function assertNativeRuntime(): Promise<void> {
+  const missing: string[] = []
+  try {
+    const zlib = await import('node:zlib')
+    if (typeof zlib.createZstdDecompress !== 'function') missing.push('zlib.createZstdDecompress（zstd 解压）')
+  } catch {
+    missing.push('zlib.createZstdDecompress（zstd 解压）')
+  }
+  try {
+    await import('node:sqlite')
+  } catch {
+    missing.push('node:sqlite（SQLite 读取）')
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `当前宿主 Node.js ${process.version} 不支持本地用量读取所需的 ${missing.join('、')}；请使用带有更新 Node.js 运行时的 Orca。`
+    )
+  }
+}
+
+async function loadNativeReaders(): Promise<ReadersModule> {
+  await assertNativeRuntime()
+  try {
+    return await import('./readers/index.ts')
+  } catch (error) {
+    throw new Error(`无法加载内置本地用量读取器（当前 Node.js ${process.version}）：${(error as Error).message}`)
+  }
+}
+
+let nativeScanQueue: Promise<void> = Promise.resolve()
+
+async function readNativeUsageUncached(options?: CollectOptions): Promise<NativeRead> {
+  const scanStarted = Date.now()
+  const home = options?.home ?? homedir()
+  const cache = options?.cache ?? await restoreReaderCache()
+  const module = await loadNativeReaders()
+  const readers: Record<AgentId, Reader> = {
+    codex: module.readCodex,
+    claude: module.readClaude,
+    antigravity: module.readAntigravity,
+    'devin-cli': module.readDevin,
+    pi: module.readPi
+  }
+  const diagnostics = Object.fromEntries(AGENTS.map((agent) => [agent.id, {}])) as Record<AgentId, Diagnostics>
+  const rows: Usage[] = []
+  const cacheStats: CacheStats = { hits: 0, misses: 0 }
+
+  for (const agent of AGENTS) {
+    const result = await readers[agent.id](home, { cache: cache.forAgent(agent.id) })
+    rows.push(...result.rows)
+    diagnostics[agent.id] = result.diagnostics
+    cacheStats.hits += result.cacheStats?.hits ?? 0
+    cacheStats.misses += result.cacheStats?.misses ?? 0
+  }
+
+  await persistReaderCache(cache)
+  return {
+    rows,
+    diagnostics,
+    sources: inspectSources(home),
+    cacheStats,
+    scanMs: Date.now() - scanStarted
+  }
+}
+
+function readNativeUsage(options?: CollectOptions): Promise<NativeRead> {
+  const scan = nativeScanQueue.then(() => readNativeUsageUncached(options))
+  nativeScanQueue = scan.then(() => undefined, () => undefined)
+  return scan
+}
+
+function nativeTimings(native: NativeRead, totalMs: number): UsageSnapshot['timings'] {
+  const timings = {
+    scanMs: native.scanMs,
+    cacheStats: { hits: native.cacheStats.hits, misses: native.cacheStats.misses },
+    totalMs
+  }
+  return timings as UsageSnapshot['timings']
+}
+
+export async function collectUsage(
+  rangeInput?: UsageRangeInput,
+  options?: CollectOptions
+): Promise<UsageSnapshot> {
+  const started = Date.now()
+  const range = normalizeRange(rangeInput)
+  const native = await readNativeUsage(options)
+  const bounds = rangeBounds(range, new Date(started))
+  return buildNativeSnapshot({
+    rows: native.rows,
+    diagnostics: native.diagnostics,
+    range: rangeDescription(range),
+    since: bounds.since,
+    until: bounds.until,
+    sources: native.sources,
+    timings: nativeTimings(native, Date.now() - started)
   })
 }
 
-// Extend the comparison window only when history contains earlier records.
-export function historyDates(now: Date, graph: unknown): string[] {
-  const rows = objectRecord(graph).contributions
+// Extend the comparison window only when history contains earlier records. Accepts
+// native Usage rows, and keeps the legacy graph shape for existing callers.
+export function historyDates(now: Date, source: unknown): string[] {
   const today = localDateText(now)
   let first = today
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const { date, clients } = objectRecord(row)
-    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-        date >= '1970-01-01' && date < first && Array.isArray(clients) && clients.length) first = date
+
+  if (Array.isArray(source)) {
+    for (const rowValue of source) {
+      const row = objectRecord(rowValue)
+      const time = row.time
+      if (typeof time !== 'number' || !Number.isFinite(time)) continue
+      const date = localDateKey(time)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '1970-01-01' && date < first) first = date
+    }
+  } else {
+    const rows = objectRecord(source).contributions
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const { date, clients } = objectRecord(row)
+      if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          date >= '1970-01-01' && date < first && Array.isArray(clients) && clients.length) first = date
+    }
   }
+
   // ISO date-only strings parse at UTC midnight, independent of local DST.
   const days = 1 + (Date.parse(today) - Date.parse(first)) / 86400000
   return pulseDates(now, Math.max(PULSE_DAYS, days))
 }
 
-export async function collectPulse(history = false): Promise<PulseData> {
+export async function collectPulse(history = false, options?: CollectOptions): Promise<PulseData> {
   const started = Date.now()
   const now = new Date(started)
-  const dates = pulseDates(now)
-  const versionRun = await runTokscale(['--version'], 10_000)
-  const version = versionRun.stdout.trim().replace(/^tokscale\s+/i, '') || versionRun.stdout.trim()
-
-  const graphStarted = Date.now()
-  const graphRun = await runTokscale([
-    'graph',
-    '--offline',
-    '--no-spinner',
-    '--client',
-    CLIENTS,
-    '--since',
-    history ? '1970-01-01' : dates[0],
-    '--until',
-    dates[dates.length - 1]
-  ])
-  const graphMs = Date.now() - graphStarted
-  const graph = parseJson(graphRun.stdout, 'graph')
-
-  const hourlyStarted = Date.now()
-  const hourlyEntries = await Promise.all(
-    AGENTS.map(async (agent) => {
-      const run = await runTokscale([
-        'hourly',
-        '--today',
-        '--json',
-        '--offline',
-        '--no-spinner',
-        '-c',
-        AGENT_CLIENTS[agent.id].join(',')
-      ])
-      return [agent.id, parseJson(run.stdout, `hourly (${agent.id})`), run.stderr] as const
-    })
-  )
-  const hourlyMs = Date.now() - hourlyStarted
-  const hourlyByAgent = Object.fromEntries(
-    hourlyEntries.map(([agent, report]) => [agent, report])
-  ) as Record<AgentId, unknown>
-
-  return buildPulseData({
-    graph,
-    hourlyByAgent,
-    dates: history ? historyDates(now, graph) : dates,
-    sources: inspectSources(),
-    tokscaleVersion: version,
-    tokscalePath: tokscaleBinary(),
-    warnings: cleanWarnings([graphRun.stderr, ...hourlyEntries.map((entry) => entry[2])]),
-    diagnostics: diagnosticsFrom(graph),
-    timings: {
-      graphMs,
-      hourlyMs,
-      totalMs: Date.now() - started
-    }
+  const native = await readNativeUsage(options)
+  const dates = history ? historyDates(now, native.rows) : pulseDates(now)
+  return buildNativePulse({
+    rows: native.rows,
+    diagnostics: native.diagnostics,
+    dates,
+    sources: native.sources,
+    timings: nativeTimings(native, Date.now() - started) as PulseData['timings'],
+    today: localDateText(now)
   })
 }
 
@@ -453,6 +543,7 @@ function readView(value: unknown): PanelView | null {
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
+  configureReaderCache(orca.storage, (message) => orca.log(message))
   // Usage is machine-wide. Workspace changes may recreate the frame or the worker.
   let view: PanelView | null = null
   const snapshots = new Map<boolean, PanelSnapshot>()
