@@ -19,13 +19,14 @@ button:focus-visible{outline:2px solid var(--orca-ring);outline-offset:1px}
 
 header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .headside{display:flex;align-items:center;gap:8px}
-.refresh{padding:3px 8px;border:1px solid var(--line);border-radius:calc(var(--r) - 2px);background:var(--orca-card);color:var(--dim);font-size:11.5px;line-height:16px}
+.refresh{padding:3px 8px;border:1px solid var(--line);border-radius:calc(var(--r) - 2px);background:var(--orca-card);color:var(--dim);font-size:11.5px;line-height:16px;white-space:nowrap}
 .refresh:hover{color:var(--fg);background:var(--orca-accent)}
 .refresh[disabled]{opacity:.55;cursor:default}
+#lang{flex:none;min-width:25px;padding-inline:6px;text-align:center}
 .state{margin:28px 0;padding:18px 12px;border:1px dashed var(--line);border-radius:var(--r);color:var(--dim);text-align:center;font-size:12px}
 .state.error{color:var(--orca-destructive)}
 .title{font-size:13px;font-weight:600;letter-spacing:.01em}
-.stamp{font-size:11px;color:var(--dim)}
+.stamp{font-size:11px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:18px}
 .seg{display:flex;width:100%;padding:2px;border-radius:calc(var(--r) - 1px);background:var(--orca-muted);border:1px solid var(--line)}
 .seg button{flex:1;padding:4px 2px;border-radius:calc(var(--r) - 3px);color:var(--dim);font-size:12px;line-height:18px;white-space:nowrap}
@@ -52,6 +53,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px;mar
 .kpis>div{padding:9px 10px 8px;min-width:0}
 .kpis>div+div{border-left:1px solid var(--line)}
 .kpis .k{font-size:11px;color:var(--dim);white-space:nowrap}
+html[lang="en"] .kpis .k{font-size:10px;letter-spacing:-.02em;white-space:normal}
 .kpis .v{font-size:16px;margin-top:1px;white-space:nowrap}
 .kpis .v small{font-size:11px;color:var(--dim);margin-left:1px}
 
@@ -95,7 +97,7 @@ section h2 span{font-weight:400;color:var(--dim);font-size:11px}
 .ring .c span{font-size:10px;color:var(--dim)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px}
 .kv dt{color:var(--dim)}
-.kv dd{text-align:right}
+.kv dd{text-align:right;white-space:nowrap}
 .note{grid-column:1/-1;font-size:11px;color:var(--dim);border-top:1px dashed var(--line);padding-top:8px}
 footer{margin-top:18px;font-size:11px;color:var(--dim)}
 
@@ -107,11 +109,11 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
 #tip .t{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
 
 @media (prefers-reduced-motion:reduce){.sharebar div{transition:none}}
-@media (max-width:350px){#switch button{padding:4px 8px}#trendNote{font-size:10px}.kpis .v{font-size:14.5px}}
+@media (max-width:350px){#switch button{padding:4px 8px}#trendNote{font-size:10px}.kpis .v{font-size:14.5px}.headside{gap:5px}.refresh{padding-inline:6px}.stamp{font-size:10.5px}.cache{grid-template-columns:60px 1fr;gap:10px;padding:10px}.ring,.ring svg{width:60px;height:60px}.ring .c b{font-size:14px}.ring .c span{font-size:9px}.kv{font-size:11px}}
 </style>
 </head>
 <body>
-<header><div class="title">Token 用量</div><div class="headside"><div class="stamp" id="stamp"></div><button class="refresh" id="refresh" type="button">刷新</button></div></header>
+<header><div class="title">Token 用量</div><div class="headside"><div class="stamp" id="stamp"></div><button class="refresh" id="refresh" type="button" aria-label="刷新">刷新</button><button class="refresh" id="lang" type="button" aria-label="切换到 English">EN</button></div></header>
 <div class="controls" style="visibility:hidden">
   <div class="seg" role="group" aria-label="时间范围" id="range">
     <button data-r="today">今天</button><button data-r="7d" aria-pressed="true">7 天</button><button data-r="30d">30 天</button><button data-r="90d">90 天</button><button data-r="all">全部</button>
@@ -124,7 +126,7 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
 <div class="kpis" id="kpis"></div>
 
 <section>
-  <h2>趋势 <span id="trendNote"></span>
+  <h2><b id="trendTitle">趋势</b> <span id="trendNote"></span>
     <span id="switch" role="group" aria-label="统计维度">
       <button data-mode="Agent" aria-pressed="true">Agent</button>
       <button data-mode="Model" aria-pressed="false">Model</button>
@@ -142,9 +144,9 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
 </section>
 
 <section>
-  <h2>缓存</h2>
+  <h2 id="cacheTitle">缓存</h2>
   <div class="cache" id="cachebox"></div>
-  <button class="toggle" id="cache" aria-pressed="true"><span class="sw"></span>含缓存读取</button>
+  <button class="toggle" id="cache" aria-pressed="true"><span class="sw"></span><span id="cacheLabel">含缓存读取</span></button>
 </section>
 
 <footer id="foot"></footer>
@@ -153,9 +155,188 @@ footer{margin-top:18px;font-size:11px;color:var(--dim)}
 
 <script>
 let D = null, AG = [], N = 0;
-const S = { range: "7d", cache: true, model: false };
+const S = { range: "7d", cache: true, model: false, lang: /^zh\b/i.test(navigator.language || "") ? "zh" : "en" };
 const $ = s => document.querySelector(s);
 const esc = value => String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+
+const I18N = {
+  zh: {
+    htmlLang: "zh-CN",
+    locale: "zh-CN",
+    agentsJoin: "、",
+    title: "Token 用量",
+    refresh: "刷新",
+    refreshing: "刷新中…",
+    loadingButton: "读取中…",
+    retry: "重试",
+    restoring: "正在恢复…",
+    updateFailed: "更新失败",
+    errorPrefix: "无法读取本地用量数据：",
+    stateLoading: "正在读取…",
+    stateReloading: "正在重新读取…",
+    updatedAt: "更新于 {time}",
+    rangeAria: "时间范围",
+    dimensionAria: "统计维度",
+    langButton: "EN",
+    langAria: "切换到 English",
+    trend: "趋势",
+    cacheSection: "缓存",
+    rangeToday: "今天",
+    range7d: "7 天",
+    range30d: "30 天",
+    range90d: "90 天",
+    rangeAll: "全部",
+    rangeTextToday: "今天",
+    rangeText7d: "近 7 天",
+    rangeText30d: "近 30 天",
+    rangeText90d: "近 90 天",
+    rangeTextAll: "全部",
+    heroTotalFresh: "总 token（含缓存读取） / 新鲜 token",
+    heroFreshOnly: "新鲜 token（不含缓存读取）",
+    kpiCacheHit: "缓存命中率",
+    kpiMessages: "消息",
+    kpiOutputReasoning: "输出 + 推理",
+    yesterday: "昨日全天",
+    since: "自 {date} 起",
+    noRecords: "暂无记录",
+    rowNoRecords: "暂无记录",
+    tipNoRecords: "无记录",
+    previousZero: "前 {days} 天用量为零，无法计算变化率",
+    compareSame: "与前 {days} 天持平",
+    compareUp: "较前 {days} 天增长 {amount}",
+    compareDown: "较前 {days} 天下降 {amount}",
+    noUsageRecords: "暂无使用记录",
+    unitToday: "小时",
+    unit7d: "天",
+    unit30d: "天",
+    unit90d: "周",
+    unitAll: "月",
+    trendNote: "按{unit}",
+    trendPartialWeek: " · 浅色为不完整周",
+    trendPartialMonth: " · 浅色为不完整月",
+    partialWeek: "（部分周）",
+    partialMonth: "（部分月）",
+    todayDistribution: "当日分布",
+    noHourlyModels: "小时报表没有逐模型用量，仅展示当天汇总。",
+    lowerHitRate: "下方走势：缓存命中率",
+    byAgent: "按 Agent",
+    byModel: "按 Model",
+    activeAgents: "{count} 个活跃 Agent",
+    activeModels: "{count} 个模型",
+    fromAgent: "来自 Agent",
+    modelsUsed: "使用的模型",
+    cacheHit: "缓存命中",
+    cacheRead: "缓存读取",
+    fresh: "新鲜",
+    newInput: "新输入",
+    cacheWrite: "缓存写入",
+    output: "输出",
+    reasoning: "推理",
+    messages: "消息",
+    outputReasoning: "输出 / 推理",
+    cacheOnlyRange: "此范围只有缓存读取。",
+    showAllAgents: "查看全部 {count} 个 Agent ↓",
+    showAllModels: "查看全部 {count} 个模型 ↓",
+    collapse: "收起 ↑",
+    hitRate: "命中率",
+    cacheFormula: "命中率 = 缓存读取 ÷（缓存读取 + 新输入 + 缓存写入）。",
+    includeCacheReads: "含缓存读取",
+    total: "合计",
+    freshTotal: "新鲜合计",
+    unknownModel: "未知模型",
+    otherModels: "其他 {count} 个模型",
+    footer: "支持统计：{agents}。仅根据本地 token 消耗记录统计，不含费用。"
+  },
+  en: {
+    htmlLang: "en",
+    locale: "en-US",
+    agentsJoin: ", ",
+    title: "Token Usage",
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
+    loadingButton: "Loading…",
+    retry: "Retry",
+    restoring: "Restoring…",
+    updateFailed: "Update failed",
+    errorPrefix: "Could not read local usage data: ",
+    stateLoading: "Loading…",
+    stateReloading: "Reloading…",
+    updatedAt: "Updated {time}",
+    rangeAria: "Time range",
+    dimensionAria: "Breakdown dimension",
+    langButton: "ZH",
+    langAria: "Switch to Chinese",
+    trend: "Trend",
+    cacheSection: "Cache",
+    rangeToday: "Today",
+    range7d: "7d",
+    range30d: "30d",
+    range90d: "90d",
+    rangeAll: "All",
+    rangeTextToday: "Today",
+    rangeText7d: "Last 7 days",
+    rangeText30d: "Last 30 days",
+    rangeText90d: "Last 90 days",
+    rangeTextAll: "All time",
+    heroTotalFresh: "Total tokens (incl. cache reads) / fresh tokens",
+    heroFreshOnly: "Fresh tokens (excl. cache reads)",
+    kpiCacheHit: "Cache hit",
+    kpiMessages: "Messages",
+    kpiOutputReasoning: "Output + Reasoning",
+    yesterday: "yesterday",
+    since: "since {date}",
+    noRecords: "no records",
+    rowNoRecords: "No records",
+    tipNoRecords: "No records",
+    previousZero: "previous {days} days had zero usage; change rate unavailable",
+    compareSame: "unchanged vs previous {days} days",
+    compareUp: "up {amount} vs previous {days} days",
+    compareDown: "down {amount} vs previous {days} days",
+    noUsageRecords: "No usage records",
+    unitToday: "hourly",
+    unit7d: "daily",
+    unit30d: "daily",
+    unit90d: "weekly",
+    unitAll: "monthly",
+    trendNote: "{unit}",
+    trendPartialWeek: " · pale bars show partial weeks",
+    trendPartialMonth: " · pale bars show partial months",
+    partialWeek: " (partial week)",
+    partialMonth: " (partial month)",
+    todayDistribution: "Today's distribution",
+    noHourlyModels: "Hourly reports do not include per-model usage; showing today's total distribution.",
+    lowerHitRate: "Lower line: cache hit rate",
+    byAgent: "By Agent",
+    byModel: "By Model",
+    activeAgents: "{count} active agents",
+    activeModels: "{count} models",
+    fromAgent: "From agent",
+    modelsUsed: "Models used",
+    cacheHit: "Cache hit",
+    cacheRead: "Cache read",
+    fresh: "Fresh",
+    newInput: "New input",
+    cacheWrite: "Cache write",
+    output: "Output",
+    reasoning: "Reasoning",
+    messages: "Messages",
+    outputReasoning: "Output / Reasoning",
+    cacheOnlyRange: "Only cache reads in this range.",
+    showAllAgents: "Show all {count} agents ↓",
+    showAllModels: "Show all {count} models ↓",
+    collapse: "Collapse ↑",
+    hitRate: "Hit",
+    cacheFormula: "Hit rate = cache read ÷ (cache read + new input + cache write).",
+    includeCacheReads: "Include cache reads",
+    total: "Total",
+    freshTotal: "Fresh total",
+    unknownModel: "Unknown model",
+    otherModels: "Other {count} models",
+    footer: "Supported: {agents}. Local token logs only; no cost estimates."
+  }
+};
+const T = key => I18N[S.lang][key] ?? I18N.zh[key] ?? key;
+const tt = (key, values = {}) => String(T(key)).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
 
 const zero = () => [0, 0, 0, 0, 0, 0];
 const add = (a, b) => { for (let i = 0; i < 6; i++) a[i] += b[i]; return a; };
@@ -174,7 +355,7 @@ function fmt(n, d) {
 }
 const f = (n, d) => fmt(n, d).join("");
 const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
-const intf = n => n.toLocaleString("zh-CN");
+const intf = n => n.toLocaleString(I18N[S.lang].locale);
 
 function sums(offset = 0) {
   const n = span(S.range), to = N - offset * n, out = {};
@@ -187,6 +368,41 @@ function firstRecord() {
   return D.dates.findIndex((_, i) => AG.some(a => total(D.daily[a.id][i]) > 0));
 }
 
+const WEEK_ZH = "日一二三四五六";
+const WEEK_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dateInfo(dateText) {
+  const dt = new Date(dateText + "T00:00:00");
+  return { dt, month: dt.getMonth() + 1, day: dt.getDate(), weekday: dt.getDay(), year: dt.getFullYear() };
+}
+function dayLabel(dateText) {
+  const p = dateInfo(dateText);
+  return S.lang === "zh"
+    ? `${p.month}月${p.day}日 周${WEEK_ZH[p.weekday]}`
+    : `${MONTH_EN[p.month - 1]} ${p.day}, ${WEEK_EN[p.weekday]}`;
+}
+function weekdayShort(weekday) {
+  return S.lang === "zh" ? "周" + WEEK_ZH[weekday] : WEEK_EN[weekday];
+}
+function axisDate(dateText) {
+  const p = dateInfo(dateText);
+  return S.lang === "zh" ? `${p.month}/${p.day}` : `${MONTH_EN[p.month - 1]} ${p.day}`;
+}
+function monthShort(month) {
+  const year = month.slice(2, 4), number = Number(month.slice(5));
+  return S.lang === "zh" ? `${year}年${number}月` : `${MONTH_EN[number - 1]} '${year}`;
+}
+function monthLabel(month) {
+  const year = month.slice(0, 4), number = Number(month.slice(5));
+  return S.lang === "zh" ? `${year}年${number}月` : `${MONTH_EN[number - 1]} ${year}`;
+}
+function weekLabel(start, end) {
+  if (S.lang === "zh") return `${start} – ${end}`;
+  const a = dateInfo(start), b = dateInfo(end);
+  if (a.year === b.year) return `${axisDate(start)} – ${axisDate(end)}`;
+  return `${axisDate(start)}, ${a.year} – ${axisDate(end)}, ${b.year}`;
+}
+
 function calendarBuckets(weekly) {
   const groups = [];
   const start = weekly ? Math.max(0, N - span("90d")) : firstRecord();
@@ -195,8 +411,7 @@ function calendarBuckets(weekly) {
     const date = D.dates[i], month = date.slice(0, 7);
     const boundary = weekly ? new Date(date).getUTCDay() === 1 : date.endsWith("-01");
     if (i === start || boundary) {
-      const short = weekly ? date.slice(5).replace("-", "/") :
-        (month.endsWith("-01") || i === start ? month.slice(2, 4) + "年" : "") + Number(month.slice(5)) + "月";
+      const short = weekly ? axisDate(date) : monthShort(month);
       groups.push({ start: date, short, v: Object.fromEntries(series.map(a => [a.id, zero()])) });
     }
     const group = groups.at(-1);
@@ -207,8 +422,8 @@ function calendarBuckets(weekly) {
     const month = g.start.slice(0, 7);
     g.partial = weekly ? new Date(g.start).getUTCDay() !== 1 || new Date(g.end).getUTCDay() !== 0 :
       month === D.dates.at(-1).slice(0, 7) || !g.start.endsWith("-01");
-    g.label = weekly ? g.start + " – " + g.end : month.replace("-", "年") + "月";
-    if (g.partial) g.label += weekly ? "（部分周）" : "（部分月）";
+    g.label = weekly ? weekLabel(g.start, g.end) : monthLabel(month);
+    if (g.partial) g.label += T(weekly ? "partialWeek" : "partialMonth");
   }
   return groups;
 }
@@ -223,26 +438,30 @@ function buckets() {
   return D.dates.slice(N - n).map((d, k) => {
     const i = N - n + k, dt = new Date(d + "T00:00");
     const step = n === 7 ? 1 : 7;
-    return { label: `${dt.getMonth() + 1}月${dt.getDate()}日 周${"日一二三四五六"[dt.getDay()]}`, short: (n - 1 - k) % step ? "" : (n === 7 ? "周" + "日一二三四五六"[dt.getDay()] : `${dt.getMonth() + 1}/${dt.getDate()}`), v: Object.fromEntries(series.map(a => [a.id, a.daily[i]])) };
+    return { label: dayLabel(d), short: (n - 1 - k) % step ? "" : (n === 7 ? weekdayShort(dt.getDay()) : axisDate(d)), v: Object.fromEntries(series.map(a => [a.id, a.daily[i]])) };
   });
 }
 
 function niceMax(v) { if (!v) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
 
-const RANGE_TXT = { today: "今天", "7d": "近 7 天", "30d": "近 30 天", "90d": "近 90 天", all: "全部" };
+const RANGE_SUFFIX = { today: "Today", "7d": "7d", "30d": "30d", "90d": "90d", all: "All" };
+const rangeText = r => T("rangeText" + RANGE_SUFFIX[r]);
 function comparison(value, previous) {
-  if (S.range === "today") return `<span class="reference"><b class="num">${f(previous)}</b>昨日全天</span>`;
+  if (S.range === "today") {
+    const space = S.lang === "zh" ? "" : " ";
+    return `<span class="reference"><b class="num">${f(previous)}</b>${space}${T("yesterday")}</span>`;
+  }
   if (S.range === "all") {
     const first = D.dates[firstRecord()];
-    return `<span class="reference">${first ? "自 " + first + " 起" : "暂无记录"}</span>`;
+    return `<span class="reference">${first ? tt("since", { date: first }) : T("noRecords")}</span>`;
   }
-  const period = `前 ${span(S.range)} 天`;
-  let label = `${period}用量为零，无法计算变化率`, text = "—";
+  const days = span(S.range);
+  let label = tt("previousZero", { days }), text = "—";
   if (previous) {
     const change = value / previous - 1;
     const amount = pct(Math.abs(change));
     text = change === 0 ? "0%" : `${change > 0 ? "↑" : "↓"} ${amount}`;
-    label = change === 0 ? `与${period}持平` : `较${period}${change > 0 ? "增长" : "下降"} ${amount}`;
+    label = change === 0 ? tt("compareSame", { days }) : tt(change > 0 ? "compareUp" : "compareDown", { days, amount });
   }
   return `<span class="delta num" title="${label}" aria-label="${label}">${text}</span>`;
 }
@@ -252,6 +471,7 @@ const headline = new Intl.NumberFormat("en", { notation: "compact", maximumFract
 
 function renderHero(cur, prev) {
   const t = all(cur), p = all(prev), v = metric(t);
+  const output = fmt(t[1] + t[4]);
   $("#hero").innerHTML = `
     <div class="big">
       <span class="pair"><span class="v num">${headline.format(v)}</span>${S.cache
@@ -259,18 +479,18 @@ function renderHero(cur, prev) {
         : ""}</span>
       ${comparison(v, metric(p))}
     </div>
-    <div class="label">${RANGE_TXT[S.range]} · ${S.cache ? "总 token（含缓存读取） / 新鲜 token" : "新鲜 token（不含缓存读取）"}</div>`;
+    <div class="label">${rangeText(S.range)} · ${T(S.cache ? "heroTotalFresh" : "heroFreshOnly")}</div>`;
   $("#kpis").innerHTML = `
-    <div><div class="k">缓存命中率</div><div class="v num">${pct(hit(t), 1)}</div></div>
-    <div><div class="k">消息</div><div class="v num">${intf(t[5])}</div></div>
-    <div><div class="k">输出 + 推理</div><div class="v num">${fmt(t[1] + t[4]).join('<small>')}</small></div></div>`;
+    <div><div class="k">${T("kpiCacheHit")}</div><div class="v num">${pct(hit(t), 1)}</div></div>
+    <div><div class="k">${T("kpiMessages")}</div><div class="v num">${intf(t[5])}</div></div>
+    <div><div class="k">${T("kpiOutputReasoning")}</div><div class="v num">${output[0]}${output[1] ? `<small>${output[1]}</small>` : ""}</div></div>`;
 }
 
 function renderChart() {
   if (!D) return;
   if (!series.length) {
     $("#trendNote").textContent = "";
-    $("#chart").textContent = "暂无使用记录";
+    $("#chart").textContent = T("noUsageRecords");
     $("#legend").textContent = "";
     return;
   }
@@ -279,10 +499,11 @@ function renderChart() {
   const W = Math.max(280, el.clientWidth), padL = 34, padT = 6, ch = 116, stripT = padT + ch + 26, stripH = 24, H = stripT + stripH + 4;
   const cw = W - padL;
   const calendar = S.range === "90d" || S.range === "all";
-  const unit = { today: "小时", "7d": "天", "30d": "天", "90d": "周", all: "月" }[S.range];
-  $("#trendNote").textContent = "按" + unit + (B.some(b => b.partial) ? " · 浅色为不完整" + unit : "");
+  const unit = T("unit" + RANGE_SUFFIX[S.range]);
+  const partialKey = S.range === "90d" ? "trendPartialWeek" : "trendPartialMonth";
+  $("#trendNote").textContent = tt("trendNote", { unit }) + (B.some(b => b.partial) ? T(partialKey) : "");
   if (!B.length) {
-    el.textContent = "暂无使用记录";
+    el.textContent = T("noUsageRecords");
     $("#legend").textContent = "";
     return;
   }
@@ -334,7 +555,7 @@ function renderChart() {
     r.addEventListener("pointermove", moveTip);
     r.addEventListener("pointerleave", () => { r.style.opacity = 0; hideTip(); });
   });
-  $("#legend").innerHTML = series.map(a => `<span><i style="background:${a.color}"></i>${esc(a.name)}</span>`).join("") + `<span class="hit"><i></i>下方走势：缓存命中率</span>`;
+  $("#legend").innerHTML = series.map(a => `<span><i style="background:${a.color}"></i>${esc(a.name)}</span>`).join("") + `<span class="hit"><i></i>${T("lowerHitRate")}</span>`;
 }
 
 function modelName(id) {
@@ -350,6 +571,9 @@ function modelName(id) {
     .replace(/^minimax-m/, "MiniMax M").replace(/^deepseek-v4-pro$/, "DeepSeek V4 Pro")
     .replace(/^(SWE [\d.]+|GPT-[\d.]+)-/, "$1 ")
     .replace(/\b(astra|neon|helium|carbon|hydrogen|flash|luna|sol)\b/g, capitalize);
+}
+function displayModelName(id) {
+  return id === "未知模型" ? T("unknownModel") : modelName(id);
 }
 
 const ratio = x => x > 0 && x < .001 ? "&lt;0.1%" : pct(x, 1);
@@ -376,7 +600,7 @@ function prepareBreakdown(cur) {
   }
   for (const {agent, model, counts} of samples) {
     if (S.model) {
-      if (!items.has(model)) items.set(model, { key: model, name: modelName(model), v: zero(), parts: new Map() });
+      if (!items.has(model)) items.set(model, { key: model, name: displayModelName(model), v: zero(), parts: new Map() });
       const item = items.get(model);
       add(item.v, counts);
       accumulate(item.parts, agent, counts);
@@ -394,7 +618,7 @@ function prepareBreakdown(cur) {
   series = ranked.slice(0, topCount).map(({name, color, v}, i) => ({id: "m" + i, name, color, v}));
   if (ranked.length > topCount) {
     const v = ranked.slice(topCount).reduce((s, item) => add(s, item.v), zero());
-    series.push({id: "other", name: "其他 " + (ranked.length - topCount) + " 个模型", color: modelColors[topCount], v});
+    series.push({id: "other", name: tt("otherModels", { count: ranked.length - topCount }), color: modelColors[topCount], v});
   }
   const groups = new Map(ranked.map((item, i) => [item.key, series[Math.min(i, topCount)]]));
   for (const group of series) group.daily = Array.from({length: N}, zero);
@@ -402,48 +626,51 @@ function prepareBreakdown(cur) {
 }
 
 function renderTodayModels() {
-  $("#trendNote").textContent = "当日分布";
+  $("#trendNote").textContent = T("todayDistribution");
   const sum = series.reduce((s, a) => s + metric(a.v), 0);
   $("#chart").innerHTML = series.map(a => `
     <div class="line"><b>${esc(a.name)}</b><span class="num">${headline.format(metric(a.v))}</span></div>
     <div class="mini"><i style="background:${a.color};width:${100 * metric(a.v) / (sum || 1)}%"></i></div>`).join("");
-  $("#legend").textContent = "小时报表没有逐模型用量，仅展示当天汇总。";
+  $("#legend").textContent = T("noHourlyModels");
 }
 
 function breakdown(item) {
   const value = metric(item.v);
   const rows = [...item.parts].sort((a,b) => metric(b[1]) - metric(a[1])).map(([id, counts]) => {
-    const name = S.model ? AG.find(a => a.id === id).name : modelName(id);
-    return `<div class="part"><span title="${esc(id)}">${esc(name)}</span>
+    const name = S.model ? AG.find(a => a.id === id).name : displayModelName(id);
+    const title = S.model ? id : displayModelName(id);
+    return `<div class="part"><span title="${esc(title)}">${esc(name)}</span>
       <span class="num">${headline.format(metric(counts))}</span>
       <span class="num muted">${value ? ratio(metric(counts) / value) : "—"}</span></div>`;
   });
-  return `<div class="sublist"><strong>${S.model ? "来自 Agent" : "使用的模型"} · 缓存命中 ${pct(hit(item.v),1)}</strong>
-    ${rows.join("")}<div class="note2">缓存读取 ${f(item.v[2])}　新鲜 ${f(fresh(item.v))}<br>
-    新输入 ${f(item.v[0])}　缓存写入 ${f(item.v[3])}<br>
-    输出 ${f(item.v[1])}　推理 ${f(item.v[4])}　消息 ${intf(item.v[5])}</div></div>`;
+  const gap = S.lang === "zh" ? "　" : " · ";
+  return `<div class="sublist"><strong>${T(S.model ? "fromAgent" : "modelsUsed")} · ${T("cacheHit")} ${pct(hit(item.v),1)}</strong>
+    ${rows.join("")}<div class="note2">${T("cacheRead")} ${f(item.v[2])}${gap}${T("fresh")} ${f(fresh(item.v))}<br>
+    ${T("newInput")} ${f(item.v[0])}${gap}${T("cacheWrite")} ${f(item.v[3])}<br>
+    ${T("output")} ${f(item.v[1])}${gap}${T("reasoning")} ${f(item.v[4])}${gap}${T("messages")} ${intf(item.v[5])}</div></div>`;
 }
 
 function renderShare() {
   const sum = ranked.reduce((n, a) => n + metric(a.v), 0);
   const limit = topCount + 1;
-  $("#rankTitle").textContent = S.model ? "按 Model" : "按 Agent";
-  $("#shareNote").textContent = ranked.filter(a => total(a.v)).length + (S.model ? " 个模型" : " 个活跃 Agent");
+  $("#rankTitle").textContent = T(S.model ? "byModel" : "byAgent");
+  const active = ranked.filter(a => total(a.v)).length;
+  $("#shareNote").textContent = tt(S.model ? "activeModels" : "activeAgents", { count: active });
   $("#sharebar").hidden = !sum;
   $("#sharebar").innerHTML = series.filter(a => metric(a.v)).map(a =>
     `<div style="flex-grow:${metric(a.v)};background:${a.color}" title="${esc(a.name)} ${pct(metric(a.v) / sum,1)}"></div>`).join("");
-  $("#rows").innerHTML = !ranked.length ? "暂无使用记录" : ranked.slice(0, more ? undefined : limit).map((item, i) => {
+  $("#rows").innerHTML = !ranked.length ? T("noUsageRecords") : ranked.slice(0, more ? undefined : limit).map((item, i) => {
     const {key, name, v, color} = item, open = key === expanded;
     const val = metric(v), share = val / (sum || 1);
-    const why = !val && total(v) ? "此范围只有缓存读取。" : "";
+    const why = !val && total(v) ? T("cacheOnlyRange") : "";
     return `<button class="rank" data-index="${i}" aria-expanded="${open}" ${total(v) ? "" : "disabled"}>
-      <span class="line"><i class="dot" style="background:${color}"></i><b title="${esc(S.model ? key : name)}">${esc(name)}</b>
-      <span class="num">${total(v) ? headline.format(val) : "暂无记录"}</span>
+      <span class="line"><i class="dot" style="background:${color}"></i><b title="${esc(S.model ? displayModelName(key) : name)}">${esc(name)}</b>
+      <span class="num">${total(v) ? headline.format(val) : T("rowNoRecords")}</span>
       <small>${val ? (share < .01 ? ratio(share) : pct(share)) : "—"}</small><em>${total(v) ? "›" : ""}</em></span>
       ${why ? `<span class="muted">${esc(why)}</span>` : ""}</button>${open ? breakdown(item) : ""}`;
   }).join("");
   $("#more").hidden = ranked.length <= limit;
-  $("#more").textContent = more ? "收起 ↑" : "查看全部 " + ranked.length + (S.model ? " 个模型 ↓" : " 个 Agent ↓");
+  $("#more").textContent = more ? T("collapse") : tt(S.model ? "showAllModels" : "showAllAgents", { count: ranked.length });
   $("#more").setAttribute("aria-expanded", more);
 }
 
@@ -475,14 +702,14 @@ function renderCache(cur) {
   $("#cachebox").innerHTML = `
     <div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="${R}" style="fill:none;stroke:var(--orca-muted);stroke-width:7"/>
       <circle cx="38" cy="38" r="${R}" style="fill:none;stroke:var(--fg);stroke-width:7;stroke-dasharray:${(C * h).toFixed(2)} ${C.toFixed(2)};transition:stroke-dasharray .4s"/></svg>
-      <div class="c"><b class="num">${pct(h, 1)}</b><span>命中率</span></div></div>
+      <div class="c"><b class="num">${pct(h, 1)}</b><span>${T("hitRate")}</span></div></div>
     <dl class="kv">
-      <dt>缓存读取</dt><dd class="num">${f(t[2])}</dd>
-      <dt>新输入</dt><dd class="num">${f(t[0])}</dd>
-      <dt>缓存写入</dt><dd class="num">${f(t[3])}</dd>
-      <dt>输出 / 推理</dt><dd class="num">${f(t[1])} / ${f(t[4])}</dd>
+      <dt>${T("cacheRead")}</dt><dd class="num">${f(t[2])}</dd>
+      <dt>${T("newInput")}</dt><dd class="num">${f(t[0])}</dd>
+      <dt>${T("cacheWrite")}</dt><dd class="num">${f(t[3])}</dd>
+      <dt>${T("outputReasoning")}</dt><dd class="num">${f(t[1])} / ${f(t[4])}</dd>
     </dl>
-    <div class="note">命中率 = 缓存读取 ÷（缓存读取 + 新输入 + 缓存写入）。</div>`;
+    <div class="note">${T("cacheFormula")}</div>`;
 }
 
 const tip = $("#tip");
@@ -494,8 +721,8 @@ function showTip(head, vals) {
     add(s,v);
     rows += `<div class="r"><span><i class="dot" style="background:${a.color}"></i>${esc(a.name)}</span><span class="num">${f(metric(v))}</span></div>`;
   }
-  if (!total(s)) rows = `<div class="r"><span>无记录</span><span></span></div>`;
-  else rows += `<div class="r t"><span>${S.cache ? "合计" : "新鲜合计"}</span><span class="num">${f(metric(s))}</span></div><div class="r"><span>缓存命中</span><span class="num">${pct(hit(s), 1)}</span></div>`;
+  if (!total(s)) rows = `<div class="r"><span>${T("tipNoRecords")}</span><span></span></div>`;
+  else rows += `<div class="r t"><span>${T(S.cache ? "total" : "freshTotal")}</span><span class="num">${f(metric(s))}</span></div><div class="r"><span>${T("cacheHit")}</span><span class="num">${pct(hit(s), 1)}</span></div>`;
   tip.innerHTML = `<div class="h">${esc(head)}</div>${rows}`;
   tip.classList.add("on");
 }
@@ -509,18 +736,91 @@ function moveTip(e) {
 }
 const hideTip = () => tip.classList.remove("on");
 
+function renderFooter() {
+  $("#foot").textContent = tt("footer", { agents: AG.map(a => a.name).join(T("agentsJoin")) });
+  $("#foot").removeAttribute("title");
+}
+
 function render() {
   if (!D) return;
   const cur = sums(), prev = S.range === "all" ? {} : sums(1);
   hideTip();
   prepareBreakdown(cur);
-  renderHero(cur, prev); renderChart(); renderShare(); renderCache(cur);
+  renderHero(cur, prev); renderChart(); renderShare(); renderCache(cur); renderFooter();
   document.querySelectorAll("#switch button").forEach(b => b.setAttribute("aria-pressed", S.model === (b.dataset.mode === "Model")));
   document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === S.range));
   $("#cache").setAttribute("aria-pressed", S.cache);
 }
 let historyLoaded = false, requestId = 0;
 let lastSaved = "", scrollTimer, initialScroll = null;
+let refreshMode = "idle", stateMode = "", stateError = "", stampMode = "", updateFailed = false;
+
+function renderRefresh() {
+  const key = { idle: "refresh", refreshing: "refreshing", loading: "loadingButton", retry: "retry" }[refreshMode];
+  $("#refresh").disabled = refreshMode === "refreshing" || refreshMode === "loading";
+  $("#refresh").textContent = T(key);
+  $("#refresh").setAttribute("aria-label", T(key));
+}
+function setRefreshMode(mode) {
+  refreshMode = mode;
+  renderRefresh();
+}
+function renderState() {
+  const state = $("#state");
+  state.classList.toggle("error", stateMode === "error");
+  if (!stateMode) return;
+  state.textContent = stateMode === "error" ? T("errorPrefix") + stateError : T(stateMode);
+}
+function showState(mode) {
+  stateMode = mode;
+  stateError = "";
+  $("#state").hidden = false;
+  renderState();
+}
+function showStateError(error) {
+  stateMode = "error";
+  stateError = error?.message || String(error);
+  $("#state").hidden = false;
+  renderState();
+}
+function hideState() {
+  stateMode = "";
+  stateError = "";
+  $("#state").hidden = true;
+}
+function renderStamp() {
+  const stamp = $("#stamp");
+  if (stampMode === "restoring") {
+    stamp.textContent = T("restoring");
+    return;
+  }
+  if (!D) {
+    stamp.textContent = "";
+    return;
+  }
+  const gen = new Date(D.generatedAt);
+  const time = `${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
+  stamp.textContent = tt("updatedAt", { time }) + (updateFailed ? ` · ${T("updateFailed")}` : "");
+}
+
+function applyLanguage() {
+  document.documentElement.lang = T("htmlLang");
+  $(".title").textContent = T("title");
+  $("#range").setAttribute("aria-label", T("rangeAria"));
+  document.querySelectorAll("#range button").forEach(b => b.textContent = T("range" + RANGE_SUFFIX[b.dataset.r]));
+  $("#switch").setAttribute("aria-label", T("dimensionAria"));
+  $("#trendTitle").textContent = T("trend");
+  $("#cacheTitle").textContent = T("cacheSection");
+  $("#cacheLabel").textContent = T("includeCacheReads");
+  $("#lang").textContent = T("langButton");
+  $("#lang").setAttribute("aria-label", T("langAria"));
+  $("#lang").title = T("langAria");
+  renderRefresh();
+  renderState();
+  renderStamp();
+  if (D) render();
+}
+
 function resetDetails() {
   more = false;
   expanded = null;
@@ -543,6 +843,13 @@ window.addEventListener("pagehide", remember);
 document.addEventListener("visibilitychange", () => { if (document.hidden) remember(); });
 document.addEventListener("click", remember);
 
+$("#lang").addEventListener("click", () => {
+  S.lang = S.lang === "zh" ? "en" : "zh";
+  hideTip();
+  applyLanguage();
+  remember();
+});
+
 function selectRange(range) {
   if (!range) return;
   if (!D || (range === "all" && !historyLoaded)) return load(false, range);
@@ -559,13 +866,11 @@ function setData(data) {
   AG = D.agents;
   N = D.dates.length;
   $("#app").hidden = false;
-  $("#state").hidden = true;
-  const gen = new Date(D.generatedAt);
-  $("#stamp").textContent = `更新于 ${gen.getHours()}:${String(gen.getMinutes()).padStart(2, "0")}`;
-  $("#foot").textContent = `支持统计：${AG.map(a => a.name).join("、")}。仅根据本地 token 消耗记录统计，不含费用。`;
-  $("#foot").removeAttribute("title");
-  $("#refresh").disabled = false;
-  $("#refresh").textContent = "刷新";
+  hideState();
+  updateFailed = false;
+  stampMode = "data";
+  renderStamp();
+  setRefreshMode("idle");
   render();
   if (initialScroll !== null) {
     window.scrollTo(0, initialScroll);
@@ -577,17 +882,11 @@ async function load(refresh = false, range = S.range, background = false) {
   const id = ++requestId;
   const history = range === "all";
   document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === range));
-  const state = $("#state");
   hideTip();
-  if (!background) {
-    $("#refresh").disabled = true;
-    $("#refresh").textContent = refresh ? "刷新中…" : "读取中…";
-  }
+  if (!background) setRefreshMode(refresh ? "refreshing" : "loading");
   if (!D || range !== S.range) {
     $("#app").hidden = true;
-    state.hidden = false;
-    state.classList.remove("error");
-    state.textContent = refresh ? "正在重新读取…" : "正在读取…";
+    showState(refresh ? "stateReloading" : "stateLoading");
   }
   try {
     const data = await orca.plugin.request("usage.pulse", { refresh, history }, { timeoutMs: 120000 });
@@ -599,16 +898,15 @@ async function load(refresh = false, range = S.range, background = false) {
     remember();
   } catch (error) {
     if (id !== requestId) return;
-    $("#refresh").disabled = false;
-    $("#refresh").textContent = "重试";
     if (background && D) {
-      $("#stamp").textContent += " · 更新失败";
+      updateFailed = true;
+      renderStamp();
+      setRefreshMode("idle");
       return;
     }
     if (D) setData(D);
-    state.hidden = false;
-    state.classList.add("error");
-    state.textContent = `无法读取本地用量数据：${error?.message || error}`;
+    setRefreshMode("retry");
+    showStateError(error);
   }
 }
 
@@ -625,21 +923,28 @@ async function resume() {
   const id = requestId;
   // A cold worker can take longer than a frame even when its snapshot is ready.
   const indicator = setTimeout(() => {
-    if (!D) $("#stamp").textContent = "正在恢复…";
+    if (!D) {
+      stampMode = "restoring";
+      renderStamp();
+    }
   }, 1000);
   try {
     const saved = await orca.plugin.request("usage.resume", {}).catch(() => null);
     if (id !== requestId) return;
     if (saved?.view) {
-      const { range, cache, model, scrollY } = saved.view;
+      const { range, cache, model, scrollY, lang } = saved.view;
       Object.assign(S, { range, cache, model });
+      if (lang === "zh" || lang === "en") S.lang = lang;
       expanded = saved.view.expanded;
       more = saved.view.more;
       initialScroll = scrollY;
       lastSaved = JSON.stringify({ ...S, expanded, more, scrollY });
+      applyLanguage();
     }
     if (!saved?.pulse) {
-      $("#stamp").textContent = "";
+      stampMode = "";
+      updateFailed = false;
+      renderStamp();
       void load();
       return;
     }
@@ -651,6 +956,7 @@ async function resume() {
     $(".controls").style.visibility = "";
   }
 }
+applyLanguage();
 resume();
 </script>
 </body>

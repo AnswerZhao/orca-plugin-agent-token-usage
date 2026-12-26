@@ -507,12 +507,24 @@ function compactTokens(value: number): string {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-async function updateStatusBar(orca: OrcaWorkerApi, data: PulseData): Promise<void> {
+type PanelLang = NonNullable<PanelView['lang']>
+
+function hostLang(): PanelLang {
+  return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+}
+
+function preferredLang(view: PanelView | null): PanelLang {
+  return view?.lang ?? hostLang()
+}
+
+async function updateStatusBar(orca: OrcaWorkerApi, data: PulseData, lang: PanelLang): Promise<void> {
   await orca.host.call('statusBar.update', {
     id: 'agent-tokens',
     text: `Tokens ${compactTokens(pulseWeekTotal(data))}`,
     tone: 'accent',
-    tooltip: '本机 coding agent 最近 7 天 token 总量；点击重新读取',
+    tooltip: lang === 'zh'
+      ? '本机 coding agent 最近 7 天 token 总量；点击重新读取'
+      : 'Local coding agent tokens in the last 7 days; click to refresh',
     visible: true
   })
 }
@@ -536,9 +548,11 @@ function readView(value: unknown): PanelView | null {
       typeof v.cache !== 'boolean' || typeof v.model !== 'boolean' || typeof v.more !== 'boolean' ||
       typeof v.scrollY !== 'number' || !Number.isFinite(v.scrollY) ||
       !(v.expanded === null || typeof v.expanded === 'string')) return null
+  const lang = v.lang === 'zh' || v.lang === 'en' ? v.lang : undefined
   return {
     range: v.range as PanelView['range'], cache: v.cache, model: v.model,
-    more: v.more, expanded: v.expanded, scrollY: Math.max(0, v.scrollY)
+    more: v.more, expanded: v.expanded, scrollY: Math.max(0, v.scrollY),
+    ...(lang ? { lang } : {})
   }
 }
 
@@ -599,11 +613,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('usage.refresh', async () => {
     const data = await loadPulse({ refresh: true })
     orca.panels.post('usage.changed', { pulse: data })
+    const lang = preferredLang(view)
     try {
-      await updateStatusBar(orca, data)
+      await updateStatusBar(orca, data, lang)
     } catch (error) {
       orca.log(`statusBar.update failed: ${(error as Error).message}`)
     }
-    return `已刷新：最近 7 天共 ${compactTokens(pulseWeekTotal(data))} tokens`
+    const tokens = compactTokens(pulseWeekTotal(data))
+    return lang === 'zh'
+      ? `已刷新：最近 7 天共 ${tokens} tokens`
+      : `Refreshed: ${tokens} tokens in the last 7 days`
   })
 }

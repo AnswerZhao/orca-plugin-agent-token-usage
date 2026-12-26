@@ -11,6 +11,7 @@ export type PanelView = {
   expanded: string | null
   more: boolean
   scrollY: number
+  lang?: 'zh' | 'en'
 }
 
 declare module 'orca' {

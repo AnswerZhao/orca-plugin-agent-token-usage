@@ -1,6 +1,6 @@
 # Agent Token Usage for Orca
 
-> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity, the local Devin CLI and Pi. It reads local usage data with built-in offline TypeScript parsers derived from [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0 (MIT attribution: `src/readers/NOTICE.tokscale.md`), counts tokens only and never estimates cost. The panel UI is currently Chinese. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
+> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity, the local Devin CLI and Pi. It reads local usage data with built-in offline TypeScript parsers derived from [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0 (MIT attribution: `src/readers/NOTICE.tokscale.md`), counts tokens only and never estimates cost. The panel supports Chinese and English, detects the host language automatically, and includes a manual language toggle. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
 
 一个只在本机运行的 Orca 插件，用内置的离线 TypeScript 解析器汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity、Devin CLI 和 Pi。解析口径移植自 [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0，MIT 署名见 `src/readers/NOTICE.tokscale.md`。插件只统计 token，不估算价格，也不展示 cost；运行时没有外部 CLI、网络请求或 PATH 依赖。
 
@@ -27,7 +27,7 @@
 - 切换工作区、项目或会话后，面板恢复上次的时间范围、Agent / Model、缓存开关、展开项和滚动位置。同一天优先显示保存的汇总，超过 5 分钟后在面板恢复时后台更新。跨天重新读取，手动刷新可立即更新。
 - 状态栏：显示最近 7 天总量，点击后刷新；面板右上角也有“刷新”。
 
-面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。
+面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。面板支持中文和英文：默认按宿主语言自动选择，也可以点右上角 `EN` / `ZH` 按钮立即切换；选择会随其他视图状态一起保存。
 
 ## 隐私与安全边界
 
@@ -69,7 +69,6 @@
 
 当前限制：
 
-- 面板 UI 目前只有中文。
 - 固定展示 Codex、Claude Code、Antigravity、Devin CLI、Pi 五个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。
 - Devin 仅指本机 Devin CLI 数据，不包含 Devin Cloud 或 Web 会话。
 - 本机真实全量数据的增量缓存序列化后约数 MiB；插件按 220,000 bytes 分片保存，已在本机验证跨 worker 重启命中。若未来超过宿主总容量上限，会退化为内存缓存。

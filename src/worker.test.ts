@@ -369,6 +369,30 @@ test('new panels resume the shared view without loading usage or crossing histor
   await worker.deactivate()
 })
 
+test('remembers and restores the panel language across worker restarts', async () => {
+  for (const lang of ['en', 'zh'] as const) {
+    const host = mockHost()
+    const view = { range: '7d', model: false, cache: true, expanded: null, more: false, scrollY: 0, lang } as const
+    const first = await mountWorker(main, { host })
+    await first.request('usage.remember', view)
+    await first.deactivate()
+
+    const second = await mountWorker(main, { host })
+    const saved = await second.request('usage.resume', {})
+    assert.deepEqual(saved.view, view)
+    await second.deactivate()
+  }
+})
+
+test('restores legacy panel views without a language field', async () => {
+  const legacy = { range: '90d', model: true, cache: false, expanded: 'legacy-model', more: true, scrollY: 120 } as const
+  const host = mockHost({ storage: { 'panel-view-v1': legacy } })
+  const worker = await mountWorker(main, { host })
+  const saved = await worker.request('usage.resume', {})
+  assert.deepEqual(saved.view, legacy)
+  await worker.deactivate()
+})
+
 test('restart restores stale same-day aggregates without source metadata, and rejects yesterday', async () => {
   const data = fixturePulse()
   data.generatedAt = new Date(Date.now() - 301_000).toISOString()
@@ -452,12 +476,24 @@ test('activate degrades a corrupt reader cache and refresh updates the status ba
       const worker = await mountWorker(main, { host })
       assert.equal(worker.refusals.length, 0)
       assert.equal(worker.logs.length, 0)
+      await worker.request('usage.remember', {
+        range: '7d', model: false, cache: true, expanded: null, more: false, scrollY: 0, lang: 'zh'
+      })
 
       const result = await worker.command('usage.refresh')
       assert.match(String(result), /已刷新/)
       assert.equal(host.callsOf('statusBar.update').length, 1)
       assert.equal(worker.posts.filter((post) => post.event === 'usage.changed').length, 1)
       assert.ok(worker.logs.some((line) => line.includes('增量缓存已损坏或版本不匹配')))
+
+      await worker.request('usage.remember', {
+        range: '7d', model: false, cache: true, expanded: null, more: false, scrollY: 0, lang: 'en'
+      })
+      const english = await worker.command('usage.refresh')
+      assert.match(String(english), /^Refreshed: /)
+      const updates = host.callsOf('statusBar.update') as { tooltip?: unknown }[]
+      assert.equal(updates.length, 2)
+      assert.equal(updates.at(-1)?.tooltip, 'Local coding agent tokens in the last 7 days; click to refresh')
       const storage = host.data().storage
       const meta = storage['reader-cache-v1:meta'] as { chunks?: number; bytes?: number } | undefined
       assert.equal(meta?.chunks, 1)
