@@ -1,17 +1,31 @@
 # Agent Token Usage for Orca
 
-> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for Codex, Claude Code, Antigravity, the local Devin CLI and Pi. It reads local usage data with built-in offline TypeScript parsers derived from [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0 (MIT attribution: `src/readers/NOTICE.tokscale.md`), counts tokens only and never estimates cost. The panel supports Chinese and English, detects the host language automatically, and includes a manual language toggle. This repository is public source code, but the plugin is **not** published to the Orca plugin marketplace.
+> **English:** Agent Token Usage is a local-only Orca plugin that shows token usage for **Codex, Claude Code, Antigravity, Devin CLI and Pi**. It uses built-in offline TypeScript parsers (ported from [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0; MIT notice in `src/readers/NOTICE.tokscale.md`) with **no external CLI, no `PATH` dependency, and no cost estimates**. The panel supports **English and Chinese** (auto-detected with a manual `EN` / `ZH` toggle), displays only agents with recorded usage in charts and rankings, and lists all supported agents in the footer.
 
-一个只在本机运行的 Orca 插件，用内置的离线 TypeScript 解析器汇总本机 coding agent 的 token 用量：Codex、Claude Code、Antigravity、Devin CLI 和 Pi。解析口径移植自 [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0，MIT 署名见 `src/readers/NOTICE.tokscale.md`。插件只统计 token，不估算价格，也不展示 cost；运行时没有外部 CLI、网络请求或 PATH 依赖。
+一个只在本机运行的 Orca 插件，用内置的离线 TypeScript 解析器汇总本机 coding agent 的 token 用量：**Codex、Claude Code、Antigravity、Devin CLI 和 Pi**。解析口径移植自 [tokscale](https://github.com/junhoyeo/tokscale) 4.25.0，MIT 署名见 `src/readers/NOTICE.tokscale.md`。插件只统计 token，不估算价格，也不展示 cost；运行时没有外部 CLI、网络请求或 `PATH` 依赖。
 
-<p>
-  <img src="docs/screenshots/panel-dark.png" alt="Agent Token Usage panel in Orca dark theme" width="49%">
-  <img src="docs/screenshots/panel-light.png" alt="Agent Token Usage panel in Orca light theme" width="49%">
+<p align="center">
+  <img src="docs/screenshots/panel-dark.png" alt="Agent Token Usage panel in Orca dark theme (English)" width="32%">
+  <img src="docs/screenshots/panel-light.png" alt="Agent Token Usage panel in Orca light theme (English)" width="32%">
+  <img src="docs/screenshots/panel-zh-dark.png" alt="Agent Token Usage panel in Orca dark theme (Chinese)" width="32%">
 </p>
 
-## 发布状态
+<sub>Screenshots rendered from synthetic sample data (<code>src/fixture.ts</code>) showing Agent (7d) and Model (30d) views side-by-side at realistic sidebar proportions across dark/light themes and English/Chinese UI.</sub>
 
-这个仓库是公开源码，但当前**没有发布到 Orca 插件市场**：仓库没有添加 `orca-plugin` topic，也没有提交到官方或社区 catalog。其他用户仍可以通过 GitHub 仓库地址手动安装；是否进入市场可以以后再决定。
+## 发布状态（社区市场就绪检查）
+
+当前仓库已完成代码、Manifest 校验、截图与文档准备，**尚未推送最新提交、添加 `orca-plugin` topic 或打 `v0.1.0` tag**：
+
+- [x] 公开 GitHub 仓库（非 fork、非 archived），GitHub 可识别 MIT `LICENSE`
+- [x] 根目录 `orca-plugin.json`（`manifestVersion: 2`），通过 `orca plugin validate`、`orca plugin check` 与 `orca plugin release-entry`
+- [x] 提交内容无符号链接、二进制、可执行文件、原生模块、压缩包或非法字体
+- [x] 已更新深色英文、浅色英文和深色中文三张 `380 px` 演示截图（无私人用量泄露）
+- [x] 无外部 CLI 或运行时网络请求，仅声明 `storage:own`（`trusted-worker`）
+- [ ] 推送本地 `main` 提交到 `origin/main`
+- [ ] 为仓库添加 GitHub topic：`gh repo edit --add-topic orca-plugin`
+- [ ] 推送语义化版本标签：`git tag v0.1.0 && git push origin v0.1.0`
+
+完成后，Orca 社区目录（`orca.dev/plugins`）会自动索引该版本。在这之前，其他用户也可以直接通过 GitHub 仓库地址手动安装。
 
 ## 功能
 
@@ -21,13 +35,13 @@
 - 三个指标：缓存命中率、消息数、输出 + reasoning。
 - 趋势：今天按小时，7 天和 30 天按天，90 天按自然周（周一至周日，横轴显示日期），全部按自然月。浅色柱表示不完整的周或月，悬停可查看明细。下方折线显示同期缓存命中率。
 - 在趋势右侧切换 Agent / Model，时间范围和缓存设置保持不变。点击排行中的 Agent 可以查看各模型用量，点击模型可以查看各 Agent 的贡献。Antigravity 的 IDE 和 CLI 合并统计。
-- Model 按本地解析器读取到的模型 ID 跨 Agent 汇总，保留 ID 中的推理档位。缺少 ID 的记录计入“未知模型”。趋势图展示所选时段用量前五的模型，其余合并为“其他”，排行榜可展开全部。今天的小时报表没有逐模型用量，Model 视图展示当日分布。
+- Model 按本地解析器读取到的模型 ID 跨 Agent 汇总，保留 ID 中的推理档位。缺少 ID 的记录计入“未知模型”/ `Unknown model`。趋势图展示所选时段用量前五的模型，其余合并为“其他”，排行榜可展开全部。今天的小时报表没有逐模型用量，Model 视图展示当日分布。
 - 缓存：命中率环、cache read / 新输入 / cache write / 输出 / reasoning 拆分和口径说明。
-- 诚实缺数据：某个 agent 的本地数据源缺失或所选范围没有记录时，对应行说明原因并显示 `—`，不会静默显示 0。
-- 切换工作区、项目或会话后，面板恢复上次的时间范围、Agent / Model、缓存开关、展开项和滚动位置。同一天优先显示保存的汇总，超过 5 分钟后在面板恢复时后台更新。跨天重新读取，手动刷新可立即更新。
+- 简洁展示：图表、图例和排行**只显示已安装且当前时段有用量记录的 Agent**，不再占用行提示“暂无记录”或“未找到本地数据”；面板底部统一列出全部支持的 5 个 Agent。
+- 切换工作区、项目或会话后，面板恢复上次的时间范围、Agent / Model、缓存开关、语言选择、展开项和滚动位置。同一天优先显示保存的汇总，超过 5 分钟后在面板恢复时后台更新。跨天重新读取，手动刷新可立即更新。
 - 状态栏：显示最近 7 天总量，点击后刷新；面板右上角也有“刷新”。
 
-面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。面板支持中文和英文：默认按宿主语言自动选择，也可以点右上角 `EN` / `ZH` 按钮立即切换；选择会随其他视图状态一起保存。
+面板使用 Orca 注入的真实 `--orca-*` 主题变量，深色和浅色都适用；没有外部网络请求或第三方前端依赖。面板支持中文和英文：默认按宿主语言自动选择，也可以点右上角 `EN` / `ZH` 按钮立即本地重绘；选择会随其他视图状态一起保存。
 
 ## 隐私与安全边界
 
@@ -53,10 +67,9 @@
 
 已验证范围：
 
-- macOS arm64（本机 macOS 27.2.1）
-- Orca 1.4.322（T3 端到端实测；T1/T2 开发验证曾在 Orca 1.4.321 上进行）
-- Orca Helper (Plugin) 内置 Node.js v24.23.0
-- 清空 `PATH` 的插件宿主中完成冷扫、缓存序列化/反序列化和热读
+- macOS arm64（macOS 27.2.1）
+- Orca 1.4.322（Orca Helper (Plugin) 内置 Node.js v24.23.0）
+- 清空 `PATH` 的插件宿主中完成冷扫、分片缓存序列化/反序列化和热读
 
 未验证范围：
 
@@ -69,9 +82,10 @@
 
 当前限制：
 
-- 固定展示 Codex、Claude Code、Antigravity、Devin CLI、Pi 五个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。
+- 支持 Codex、Claude Code、Antigravity、Devin CLI、Pi 五个逻辑 agent；暂未提供启用/禁用单个 agent 的设置。图表和排行仅显示当前范围有数据的已安装 agent，底部列出全部支持项。
 - Devin 仅指本机 Devin CLI 数据，不包含 Devin Cloud 或 Web 会话。
-- 本机真实全量数据的增量缓存序列化后约数 MiB；插件按 220,000 bytes 分片保存，已在本机验证跨 worker 重启命中。若未来超过宿主总容量上限，会退化为内存缓存。
+- 增量缓存（`reader-cache-v1`）序列化后约数 MiB；插件按 220,000 bytes 分片保存，已在本机验证跨 worker 重启命中。若未来超过宿主总容量上限，会退化为内存缓存。
+- 后端内部的 `reader` 诊断明细和 `usage.get` 仍为中文；面板主视图已完整支持中英双语。
 
 ## 安装插件
 
@@ -152,7 +166,9 @@ node scripts/compare.mjs 1970-01-01 2026-12-23
 
 ## 截图
 
-`docs/screenshots/` 中的图片用于 README 和插件元数据；`shots/` 保留了开发过程中的真实面板截图。重新截取 380 px 侧栏截图：
+`docs/screenshots/` 中的 `panel-dark.png`、`panel-light.png`、`panel-zh-dark.png` 用于 README 和插件市场元数据（均 ≥ `1280×800`，符合 Orca validate 要求），基于 `src/fixture.ts` 合成数据并排展示 `7d Agent` 与 `30d Model` 视图，不含任何个人真实用量数据。`shots/` 仅保留开发过程中的历史截图。
+
+如需截取当前本机实时面板：
 
 ```sh
 orca plugin open local.agent-token-usage

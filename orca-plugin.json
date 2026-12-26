@@ -14,15 +14,21 @@
   "screenshots": [
     {
       "path": "docs/screenshots/panel-dark.png",
-      "alt": "Agent Token Usage panel in Orca dark theme",
-      "caption": "Token usage trends, per-agent share and cache statistics in dark theme.",
+      "alt": "Agent Token Usage panel in Orca dark theme (English)",
+      "caption": "English dark theme showing 5 agents (including Pi), trends, per-agent share and cache statistics.",
       "theme": "dark"
     },
     {
       "path": "docs/screenshots/panel-light.png",
-      "alt": "Agent Token Usage panel in Orca light theme",
-      "caption": "Token usage trends, per-agent share and cache statistics in light theme.",
+      "alt": "Agent Token Usage panel in Orca light theme (English)",
+      "caption": "English light theme matching Orca theme variables.",
       "theme": "light"
+    },
+    {
+      "path": "docs/screenshots/panel-zh-dark.png",
+      "alt": "Agent Token Usage panel in Orca dark theme (Chinese)",
+      "caption": "Chinese dark theme with instant EN / ZH language switching.",
+      "theme": "dark"
     }
   ],
   "engines": {
