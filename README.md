@@ -1,5 +1,13 @@
 # Agent Token Usage for Orca
 
+<p>
+  <a href="https://orca.dev/plugins/answerzhao/orca-plugin-agent-token-usage"><img src="https://img.shields.io/badge/Orca-Marketplace-3fb8a5?style=flat-square" alt="Orca Marketplace"></a>
+  <a href="https://github.com/AnswerZhao/orca-plugin-agent-token-usage/releases/tag/v0.1.0"><img src="https://img.shields.io/github/v/release/AnswerZhao/orca-plugin-agent-token-usage?style=flat-square" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.248-6f9df0?style=flat-square" alt="Orca >=1.4.248">
+  <img src="https://img.shields.io/badge/Offline-No%20external%20CLI-b08ee0?style=flat-square" alt="Offline, no external CLI">
+</p>
+
 > **English:** A local-only Orca sidebar plugin that tracks token usage across **Codex, Claude Code, Antigravity, Devin CLI, and Pi**. Built-in offline TypeScript parsers read your local session logs directly—no external CLI, no network requests, and no cost estimates. Supports **English and Chinese** with automatic host-language detection and a manual `EN` / `ZH` toggle.
 
 一个完全在本地运行的 Orca 侧栏插件，使用内置离线 TypeScript 解析器汇总 **Codex、Claude Code、Antigravity、Devin CLI 和 Pi** 的 token 用量。无外部 CLI 依赖、无网络请求、不估算费用，支持**中英双语**（自动跟随宿主语言，也可在右上角手动切换）。
@@ -93,6 +101,17 @@ orca plugin open local.agent-token-usage
 sleep 4
 orca plugin shot local.agent-token-usage --width 380 --out shots/panel-live.png
 ```
+
+## FAQ
+
+**Does it upload any data or require an API key?**
+No. All parsing runs locally and read-only inside the Orca plugin worker, with zero network requests and no API keys required.
+
+**Do I need to install another CLI or Node.js?**
+No. The parsers are built directly into the plugin and rely only on the Node.js runtime bundled with Orca.
+
+**Does it estimate billing or API cost?**
+No. It tracks token counts, message counts, and cache hit rates only.
 
 ## Acknowledgements & License
 

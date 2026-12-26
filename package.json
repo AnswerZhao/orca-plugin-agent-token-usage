@@ -6,7 +6,19 @@
     "test": "orca plugin test . --json",
     "typecheck": "tsc -p ."
   },
-  "keywords": [],
+  "keywords": [
+    "orca",
+    "orca-plugin",
+    "token-usage",
+    "ai-coding-agents",
+    "codex",
+    "claude-code",
+    "antigravity",
+    "devin",
+    "pi",
+    "offline",
+    "local-first"
+  ],
   "author": "zwdroid",
   "license": "MIT",
   "type": "module",
